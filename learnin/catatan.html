@@ -79,11 +79,14 @@
       <input id="search" type="search" class="search" aria-label="Cari catatan" autocomplete="off">
       <div class="chips-row">
         <div id="topics" class="chips" role="group" aria-label="Filter topik"></div>
-        <button type="button" id="btn-del-topic" class="link-btn" hidden>Hapus topik ini</button>
+        <div class="topic-actions">
+          <button type="button" id="btn-edit-topic" class="link-btn neutral" hidden>Ubah nama topik</button>
+          <button type="button" id="btn-del-topic" class="link-btn" hidden>Hapus topik ini</button>
+        </div>
       </div>
       <form id="topic-form" class="topic-form" hidden>
         <input id="topic-input" type="text" maxlength="60" placeholder="Nama topik, mis. Penalaran Matematika" aria-label="Nama topik" required>
-        <button type="submit" class="btn btn-solid">Tambah</button>
+        <button type="submit" id="topic-submit" class="btn btn-solid">Tambah</button>
         <button type="button" id="topic-cancel" class="btn btn-ghost">Batal</button>
       </form>
     </div>
@@ -102,7 +105,17 @@
         <div id="editor-box" hidden>
           <label class="topic-pick" id="topic-wrap" hidden>Topik <select id="topic-select"></select></label>
           <input id="title" class="title-input" type="text" placeholder="Judul catatan" maxlength="100" aria-label="Judul catatan">
-          <textarea id="body" class="body-input" placeholder="Tulis catatanmu di sini…" aria-label="Isi catatan"></textarea>
+          <div id="toolbar" class="toolbar" role="toolbar" aria-label="Format teks">
+            <button type="button" class="tb-btn" data-fmt="bold" aria-pressed="false" aria-label="Tebal" title="Tebal (Ctrl+B)"><b>B</b></button>
+            <button type="button" class="tb-btn" data-fmt="italic" aria-pressed="false" aria-label="Miring" title="Miring (Ctrl+I)"><i>I</i></button>
+            <button type="button" class="tb-btn" data-fmt="underline" aria-pressed="false" aria-label="Garis bawah" title="Garis bawah (Ctrl+U)"><u>U</u></button>
+            <button type="button" class="tb-btn hl" data-fmt="highlight" aria-pressed="false" aria-label="Stabilo" title="Stabilo">Stabilo</button>
+            <span class="tb-sep" aria-hidden="true"></span>
+            <button type="button" class="tb-btn" data-fmt="ul" aria-pressed="false" aria-label="Daftar poin" title="Daftar poin">&bull; Daftar</button>
+            <button type="button" class="tb-btn" data-fmt="ol" aria-pressed="false" aria-label="Daftar nomor" title="Daftar nomor">1. Daftar</button>
+            <span class="fmt-hint guest-only">Masuk untuk memakai format teks <svg class="lock"><use href="#i-lock"/></svg></span>
+          </div>
+          <div id="body" class="body-input rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Isi catatan" data-placeholder="Tulis catatanmu di sini…"></div>
           <div class="editor-foot">
             <span id="status" class="status">Tersimpan</span>
             <button type="button" id="btn-delete" class="btn btn-ghost">Hapus catatan</button>

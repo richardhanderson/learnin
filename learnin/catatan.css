@@ -62,3 +62,20 @@
 button.recent-empty{cursor:pointer}
 button.recent-empty:hover{border-color:var(--blue);color:var(--navy)}
 .recent-empty .lock{width:14px;height:14px;margin-left:.3rem;vertical-align:-2px;color:var(--yellow-d)}
+
+/* ===== Editor teks kaya ===== */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;padding:.4rem;margin:.7rem 0 .2rem;background:var(--bg);border-radius:14px}
+.tb-btn{font:inherit;font-weight:700;font-size:.9rem;min-width:36px;height:36px;padding:0 .7rem;border:0;border-radius:10px;background:none;color:var(--ink);cursor:pointer}
+.tb-btn:hover{background:#EAF0FF}
+.tb-btn[aria-pressed="true"]{background:var(--navy);color:#fff}
+.tb-btn.hl{background:#FFE066}
+.tb-btn.hl[aria-pressed="true"]{background:var(--navy);color:#fff}
+.tb-sep{width:1px;height:22px;background:var(--line);margin:0 .3rem}
+.toolbar.locked .tb-btn{opacity:.55}
+.fmt-hint{margin-left:auto;font-size:.82rem;font-weight:700;color:var(--muted)}
+.fmt-hint .lock{width:14px;height:14px;vertical-align:-2px;color:var(--yellow-d)}
+.rich{overflow-wrap:anywhere;line-height:1.7}
+.rich:empty::before{content:attr(data-placeholder);color:#9AA5C0;pointer-events:none}
+.rich ul,.rich ol{padding-left:1.5rem;margin:.3rem 0}
+.topic-actions{display:flex;gap:1rem}
+.link-btn.neutral{color:var(--navy)}
