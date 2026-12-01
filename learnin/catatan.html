@@ -67,13 +67,27 @@
   <!-- ===== KONTEN ===== -->
   <main class="content">
     <h1 class="page-title">Catatan</h1>
-    <p class="notice guest-only">Kamu belum masuk, jadi catatan hanya tersimpan sementara di browser ini. <a href="#" data-auth="masuk">Masuk</a> agar catatanmu tidak hilang.</p>
+    <p class="notice guest-only">Kamu belum masuk, jadi catatan hanya tersimpan sementara di tab ini. <a href="#" data-auth="masuk">Masuk</a> agar catatanmu tersimpan permanen, bisa dikelompokkan per topik, dan mudah dicari.</p>
+    <p id="flash" class="notice ok" role="status" hidden></p>
+
+    <div class="notes-tools">
+      <input id="search" type="search" class="search" aria-label="Cari catatan" autocomplete="off">
+      <div class="chips-row">
+        <div id="topics" class="chips" role="group" aria-label="Filter topik"></div>
+        <button type="button" id="btn-del-topic" class="link-btn" hidden>Hapus topik ini</button>
+      </div>
+      <form id="topic-form" class="topic-form" hidden>
+        <input id="topic-input" type="text" maxlength="60" placeholder="Nama topik, mis. Penalaran Matematika" aria-label="Nama topik" required>
+        <button type="submit" class="btn btn-solid">Tambah</button>
+        <button type="button" id="topic-cancel" class="btn btn-ghost">Batal</button>
+      </form>
+    </div>
 
     <div class="notes-wrap">
       <section class="notes-list" aria-label="Daftar catatan">
         <button type="button" id="btn-new" class="btn btn-solid block">+ Catatan baru</button>
         <ul id="list"></ul>
-        <p id="list-empty" class="empty">Belum ada catatan.</p>
+        <p id="list-empty" class="empty">Memuat catatan…</p>
       </section>
 
       <section class="editor" aria-label="Editor catatan">
@@ -81,6 +95,7 @@
           <p>Pilih catatan di samping, atau buat catatan baru untuk mulai menulis.</p>
         </div>
         <div id="editor-box" hidden>
+          <label class="topic-pick" id="topic-wrap" hidden>Topik <select id="topic-select"></select></label>
           <input id="title" class="title-input" type="text" placeholder="Judul catatan" maxlength="100" aria-label="Judul catatan">
           <textarea id="body" class="body-input" placeholder="Tulis catatanmu di sini…" aria-label="Isi catatan"></textarea>
           <div class="editor-foot">
@@ -93,9 +108,9 @@
   </main>
 </div>
 
-<script src="catatan.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
+<script src="catatan.js"></script>
 </body>
 </html>

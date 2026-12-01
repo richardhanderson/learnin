@@ -1,41 +1,98 @@
-// ====== Pengaturan penyimpanan ======
-// sessionStorage = hilang saat tab ditutup (sesuai "penyimpanan sementara").
-// Kalau ingin bertahan walau browser ditutup, ganti menjadi: window.localStorage
-const storage = window.sessionStorage;
-const KEY = 'learnin_catatan';
+// ===== Catatan =====
+// Guest  : disimpan sementara di browser (sessionStorage), hilang saat tab ditutup.
+// Login  : disimpan permanen di Supabase (tabel notes dan topics).
 
-// ====== Elemen halaman ======
+const GUEST_KEY = 'learnin_catatan';
+const guestStore = window.sessionStorage;
 const $ = (id) => document.getElementById(id);
-const listEl = $('list'), listEmpty = $('list-empty');
-const editorBox = $('editor-box'), editorEmpty = $('editor-empty');
-const titleEl = $('title'), bodyEl = $('body'), statusEl = $('status');
+const el = {
+  list: $('list'), listEmpty: $('list-empty'),
+  editorBox: $('editor-box'), editorEmpty: $('editor-empty'),
+  title: $('title'), body: $('body'), status: $('status'),
+  search: $('search'), topics: $('topics'), topicSelect: $('topic-select'), topicWrap: $('topic-wrap'),
+  topicForm: $('topic-form'), topicInput: $('topic-input'), btnDelTopic: $('btn-del-topic'),
+  flash: $('flash')
+};
 
-// ====== Data ======
-let notes = loadNotes();   // daftar semua catatan
-let activeId = null;       // id catatan yang sedang dibuka
+let user = null;          // null = guest
+let notes = [];
+let topics = [];
+let activeId = null;
+let activeTopic = 'all';  // 'all' | 'none' | id topik
+let query = '';
+let timer = null;
+let dirty = null;         // catatan yang belum tersimpan
 
-function loadNotes() {
-  try { return JSON.parse(storage.getItem(KEY)) || []; }
+const nowISO = () => new Date().toISOString();
+const getActive = () => notes.find((n) => n.id === activeId);
+const setStatus = (t) => { el.status.textContent = t; };
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function showFlash(text) {
+  el.flash.textContent = text;
+  el.flash.hidden = false;
+  setTimeout(() => { el.flash.hidden = true; }, 7000);
+}
+
+// ---------- Guest ----------
+function normalize(n) {
+  const t = n.updated_at || new Date(n.updated || Date.now()).toISOString();
+  return { id: String(n.id), title: n.title || '', content: n.content ?? n.body ?? '', topic_id: null, created_at: n.created_at || t, updated_at: t };
+}
+function guestLoad() {
+  try { return (JSON.parse(guestStore.getItem(GUEST_KEY)) || []).map(normalize); }
   catch { return []; }
 }
-function saveNotes() {
-  try { storage.setItem(KEY, JSON.stringify(notes)); }
-  catch { statusEl.textContent = 'Gagal menyimpan'; }
-}
-const getActive = () => notes.find((n) => n.id === activeId);
-
-function formatDate(ms) {
-  return new Date(ms).toLocaleString('id-ID', {
-    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
-  });
+function guestSave() {
+  try { guestStore.setItem(GUEST_KEY, JSON.stringify(notes)); } catch { /* abaikan */ }
 }
 
-// ====== Tampilan ======
+// ---------- Memuat data ----------
+async function loadAll() {
+  if (!user) { notes = guestLoad(); topics = []; return; }
+  const [t, n] = await Promise.all([
+    sb.from('topics').select('*').order('created_at'),
+    sb.from('notes').select('*').order('updated_at', { ascending: false })
+  ]);
+  if (t.error || n.error) throw (t.error || n.error);
+  topics = t.data;
+  notes = n.data;
+  await importGuestNotes();
+}
+
+// Catatan sementara (guest) dipindahkan ke akun saat pertama kali masuk
+async function importGuestNotes() {
+  const g = guestLoad().filter((n) => n.title.trim() || n.content.trim());
+  if (!g.length) return;
+  const rows = g.map((n) => ({ title: n.title, content: n.content, updated_at: n.updated_at }));
+  const { data, error } = await sb.from('notes').insert(rows).select();
+  if (error) return;
+  guestStore.removeItem(GUEST_KEY);
+  notes = [...data, ...notes];
+  showFlash(g.length + ' catatan sementara sudah dipindahkan ke akunmu.');
+}
+
+// ---------- Tampilan ----------
+function visibleNotes() {
+  const q = query.trim().toLowerCase();
+  return notes
+    .filter((n) => {
+      const okTopic = activeTopic === 'all' || (activeTopic === 'none' ? !n.topic_id : n.topic_id === activeTopic);
+      const okQuery = !q || (n.title + ' ' + n.content).toLowerCase().includes(q);
+      return okTopic && okQuery;
+    })
+    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+}
+
 function renderList() {
-  listEl.textContent = '';
-  listEmpty.hidden = notes.length > 0;
+  const items = visibleNotes();
+  el.list.textContent = '';
+  el.listEmpty.hidden = items.length > 0;
+  el.listEmpty.textContent = notes.length ? 'Tidak ada catatan yang cocok.' : 'Belum ada catatan. Klik Catatan baru untuk mulai.';
 
-  notes.forEach((note) => {
+  items.forEach((note) => {
     const li = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -44,67 +101,243 @@ function renderList() {
     const title = document.createElement('strong');
     title.textContent = note.title.trim() || 'Tanpa judul';
     const preview = document.createElement('span');
-    preview.textContent = note.body.trim().slice(0, 60) || 'Catatan kosong';
+    preview.textContent = note.content.trim().slice(0, 60) || 'Catatan kosong';
     const date = document.createElement('small');
-    date.textContent = formatDate(note.updated);
-
+    date.textContent = formatDate(note.updated_at);
+    const topic = topics.find((t) => t.id === note.topic_id);
+    if (topic) {
+      const tag = document.createElement('em');
+      tag.className = 'tag';
+      tag.textContent = topic.name;
+      date.append(tag);
+    }
     btn.append(title, preview, date);
     btn.addEventListener('click', () => openNote(note.id));
     li.append(btn);
-    listEl.append(li);
+    el.list.append(li);
   });
+}
+
+function renderTopics() {
+  el.topics.textContent = '';
+  const addChip = (label, value) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (activeTopic === value ? ' active' : '');
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(activeTopic === value));
+    b.addEventListener('click', () => setTopic(value));
+    el.topics.append(b);
+  };
+  addChip('Semua', 'all');
+  if (user) {
+    addChip('Tanpa topik', 'none');
+    topics.forEach((t) => addChip(t.name, t.id));
+  }
+  const plus = document.createElement('button');
+  plus.type = 'button';
+  plus.className = 'chip add';
+  if (user) {
+    plus.textContent = '+ Topik';
+    plus.addEventListener('click', () => { el.topicForm.hidden = false; el.topicInput.focus(); });
+  } else {
+    plus.innerHTML = '+ Topik <svg class="lock"><use href="#i-lock"/></svg>';
+    plus.dataset.locked = 'fitur Topik';
+  }
+  el.topics.append(plus);
+  el.btnDelTopic.hidden = !(user && topics.some((t) => t.id === activeTopic));
+
+  // pilihan topik di editor
+  el.topicWrap.hidden = !user;
+  el.topicSelect.textContent = '';
+  el.topicSelect.add(new Option('Tanpa topik', ''));
+  topics.forEach((t) => el.topicSelect.add(new Option(t.name, t.id)));
+  const n = getActive();
+  el.topicSelect.value = (n && n.topic_id) || '';
 }
 
 function renderEditor() {
   const note = getActive();
-  editorBox.hidden = !note;
-  editorEmpty.hidden = !!note;
+  el.editorBox.hidden = !note;
+  el.editorEmpty.hidden = !!note;
   if (note) {
-    titleEl.value = note.title;
-    bodyEl.value = note.body;
-    statusEl.textContent = 'Tersimpan';
+    el.title.value = note.title;
+    el.body.value = note.content;
+    setStatus('Tersimpan');
+  }
+  renderTopics();
+}
+
+function setupSearch() {
+  el.search.value = '';
+  if (user) {
+    el.search.readOnly = false;
+    el.search.placeholder = 'Cari judul atau isi catatan';
+    delete el.search.dataset.locked;
+  } else {
+    el.search.readOnly = true;
+    el.search.placeholder = 'Cari catatan (masuk dulu untuk memakai pencarian)';
+    el.search.dataset.locked = 'pencarian catatan';
   }
 }
 
-// ====== Aksi ======
+// ---------- Aksi catatan ----------
 function openNote(id) {
+  flush();
   activeId = id;
   renderList();
   renderEditor();
 }
 
-function newNote() {
-  const note = { id: String(Date.now()), title: '', body: '', updated: Date.now() };
-  notes.unshift(note);          // taruh di paling atas
-  saveNotes();
+async function newNote() {
+  flush();
+  const topic_id = topics.some((t) => t.id === activeTopic) ? activeTopic : null;
+  let note;
+  if (user) {
+    const { data, error } = await sb.from('notes').insert({ title: '', content: '', topic_id }).select().single();
+    if (error) { showFlash('Gagal membuat catatan. Coba lagi.'); return; }
+    note = data;
+  } else {
+    const t = nowISO();
+    note = { id: String(Date.now()), title: '', content: '', topic_id: null, created_at: t, updated_at: t };
+  }
+  notes.unshift(note);
+  if (!user) guestSave();
+  query = '';
+  el.search.value = '';
   openNote(note.id);
-  titleEl.focus();
+  el.title.focus();
 }
 
-function updateActive() {
-  const note = getActive();
-  if (!note) return;
-  note.title = titleEl.value;
-  note.body = bodyEl.value;
-  note.updated = Date.now();
-  saveNotes();
-  statusEl.textContent = 'Tersimpan';
+async function doSave(note) {
+  if (!user) { guestSave(); setStatus('Tersimpan'); return; }
+  setStatus('Menyimpan…');
+  const { error } = await sb.from('notes')
+    .update({ title: note.title, content: note.content, topic_id: note.topic_id, updated_at: note.updated_at })
+    .eq('id', note.id);
+  setStatus(error ? 'Gagal menyimpan. Periksa koneksi.' : 'Tersimpan');
+}
+
+function flush() {
+  clearTimeout(timer);
+  if (!dirty) return Promise.resolve();
+  const n = dirty;
+  dirty = null;
+  return doSave(n);
+}
+
+function markEdited(note) {
+  note.updated_at = nowISO();
+  dirty = note;
+  setStatus('Menyimpan…');
+  clearTimeout(timer);
+  timer = setTimeout(flush, user ? 700 : 150);
   renderList();
 }
 
-function deleteActive() {
-  if (!getActive()) return;
-  if (!confirm('Hapus catatan ini? Tindakan ini tidak bisa dibatalkan.')) return;
-  notes = notes.filter((n) => n.id !== activeId);
-  saveNotes();
-  openNote(notes.length ? notes[0].id : null);
+function onEdit() {
+  const note = getActive();
+  if (!note) return;
+  note.title = el.title.value;
+  note.content = el.body.value;
+  markEdited(note);
 }
 
-// ====== Pasang tombol & ketikan ======
+async function deleteActive() {
+  const note = getActive();
+  if (!note) return;
+  if (!confirm('Hapus catatan ini? Tindakan ini tidak bisa dibatalkan.')) return;
+  clearTimeout(timer);
+  dirty = null;
+  if (user) {
+    const { error } = await sb.from('notes').delete().eq('id', note.id);
+    if (error) { showFlash('Gagal menghapus catatan. Coba lagi.'); return; }
+  }
+  notes = notes.filter((n) => n.id !== note.id);
+  if (!user) guestSave();
+  const next = visibleNotes()[0];
+  activeId = null;
+  openNote(next ? next.id : null);
+}
+
+// ---------- Aksi topik ----------
+function setTopic(value) {
+  activeTopic = value;
+  renderTopics();
+  renderList();
+}
+
+async function addTopic(name) {
+  name = name.trim();
+  if (!name || !user) return;
+  const exist = topics.find((t) => t.name.toLowerCase() === name.toLowerCase());
+  if (exist) { setTopic(exist.id); return; }
+  const { data, error } = await sb.from('topics').insert({ name }).select().single();
+  if (error) { showFlash('Gagal membuat topik. Coba lagi.'); return; }
+  topics.push(data);
+  setTopic(data.id);
+}
+
+async function deleteTopic() {
+  const topic = topics.find((t) => t.id === activeTopic);
+  if (!topic) return;
+  if (!confirm('Hapus topik "' + topic.name + '"? Catatan di dalamnya tidak ikut terhapus.')) return;
+  const { error } = await sb.from('topics').delete().eq('id', topic.id);
+  if (error) { showFlash('Gagal menghapus topik. Coba lagi.'); return; }
+  topics = topics.filter((t) => t.id !== topic.id);
+  notes.forEach((n) => { if (n.topic_id === topic.id) n.topic_id = null; });
+  setTopic('all');
+  renderEditor();
+}
+
+// ---------- Event ----------
 $('btn-new').addEventListener('click', newNote);
 $('btn-delete').addEventListener('click', deleteActive);
-titleEl.addEventListener('input', updateActive);
-bodyEl.addEventListener('input', updateActive);
+el.title.addEventListener('input', onEdit);
+el.body.addEventListener('input', onEdit);
+el.search.addEventListener('input', () => { if (user) { query = el.search.value; renderList(); } });
+el.topicSelect.addEventListener('change', () => {
+  const note = getActive();
+  if (!note) return;
+  note.topic_id = el.topicSelect.value || null;
+  markEdited(note);
+});
+el.topicForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await addTopic(el.topicInput.value);
+  el.topicInput.value = '';
+  el.topicForm.hidden = true;
+});
+$('topic-cancel').addEventListener('click', () => { el.topicInput.value = ''; el.topicForm.hidden = true; });
+el.btnDelTopic.addEventListener('click', deleteTopic);
+window.addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
-// ====== Mulai ======
-openNote(notes.length ? notes[0].id : null);
+// ---------- Mulai ----------
+async function init() {
+  activeId = null; activeTopic = 'all'; query = ''; dirty = null;
+  el.topicForm.hidden = true;
+  el.listEmpty.hidden = false;
+  el.listEmpty.textContent = 'Memuat catatan…';
+  el.list.textContent = '';
+  setupSearch();
+  try { await loadAll(); }
+  catch { notes = []; topics = []; showFlash('Gagal memuat catatan. Muat ulang halaman.'); }
+  renderTopics();
+  const first = visibleNotes()[0];
+  openNote(first ? first.id : null);
+}
+
+(async function boot() {
+  if (window.sb) {
+    const { data } = await sb.auth.getSession();
+    user = (data.session && data.session.user) || null;
+    sb.auth.onAuthStateChange((_event, session) => {
+      const u = (session && session.user) || null;
+      if ((u && u.id) === (user && user.id)) return;   // tidak ada perubahan akun
+      user = u;
+      setTimeout(init, 0);
+    });
+  }
+  init();
+})();
