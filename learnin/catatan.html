@@ -67,7 +67,7 @@
   <!-- ===== KONTEN ===== -->
   <main class="content">
     <h1 class="page-title">Catatan</h1>
-    <p class="notice">Kamu belum masuk, jadi catatan hanya tersimpan sementara di browser ini. <a href="#" data-auth="masuk">Masuk</a> agar catatanmu tidak hilang.</p>
+    <p class="notice guest-only">Kamu belum masuk, jadi catatan hanya tersimpan sementara di browser ini. <a href="#" data-auth="masuk">Masuk</a> agar catatanmu tidak hilang.</p>
 
     <div class="notes-wrap">
       <section class="notes-list" aria-label="Daftar catatan">
@@ -94,6 +94,8 @@
 </div>
 
 <script src="catatan.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
 </body>
 </html>

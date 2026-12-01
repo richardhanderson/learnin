@@ -33,3 +33,14 @@
   .auth-side{display:none}
   .auth-main{padding:1.6rem 1.3rem}
 }
+
+/* Pesan di formulir */
+.auth-msg{font-size:.9rem;font-weight:700;color:#C0261D;background:#FDECEA;border-radius:12px;padding:.6rem .8rem}
+.auth-msg.ok{color:#0B6B3A;background:#E3F7EC}
+.auth-msg[hidden]{display:none}
+
+/* Saat sudah login */
+.is-auth .lock,.is-auth .guest-only{display:none}
+.is-auth .side-link.locked{opacity:1}
+.user-name{font-weight:800;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.auth .user-name{align-self:center}

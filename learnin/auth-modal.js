@@ -30,6 +30,7 @@
         <form id="form-masuk" class="auth-form">
           <label>Email<input type="email" required autocomplete="email" placeholder="nama@email.com"></label>
           <label>Kata sandi<input type="password" required autocomplete="current-password" placeholder="Kata sandimu"></label>
+          <p class="auth-msg" role="alert" hidden></p>
           <button type="submit" class="btn btn-solid btn-lg block">Masuk</button>
         </form>
 
@@ -37,6 +38,7 @@
           <label>Nama<input type="text" required autocomplete="name" placeholder="Nama panggilanmu"></label>
           <label>Email<input type="email" required autocomplete="email" placeholder="nama@email.com"></label>
           <label>Kata sandi<input type="password" required minlength="6" autocomplete="new-password" placeholder="Minimal 6 karakter"></label>
+          <p class="auth-msg" role="alert" hidden></p>
           <button type="submit" class="btn btn-solid btn-lg block">Buat akun</button>
         </form>
 
@@ -76,8 +78,8 @@
   document.addEventListener('click', (e) => {
     const locked = e.target.closest('[data-locked]');
     const auth = e.target.closest('[data-auth]');
-    if (locked) { e.preventDefault(); open('masuk', locked.dataset.locked); }
-    else if (auth) { e.preventDefault(); open(auth.dataset.auth); }
+    if (locked && !document.body.classList.contains('is-auth')) { e.preventDefault(); open('masuk', locked.dataset.locked); }
+    else if (auth && !locked) { e.preventDefault(); open(auth.dataset.auth); }
   });
 
   tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.tab)));
@@ -85,6 +87,84 @@
   dlg.querySelector('.auth-skip').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // klik area gelap
 
-  // Tahap ini masih tampilan saja: form belum tersambung ke Supabase.
-  Object.values(forms).forEach((f) => f.addEventListener('submit', (e) => e.preventDefault()));
+  // ====== Supabase: masuk, daftar, keluar ======
+  function message(form, text, ok) {
+    const el = form.querySelector('.auth-msg');
+    el.textContent = text;
+    el.hidden = !text;
+    el.className = 'auth-msg' + (ok ? ' ok' : '');
+  }
+
+  function friendlyError(err) {
+    const m = (err.message || '').toLowerCase();
+    if (m.includes('invalid login')) return 'Email atau kata sandi salah.';
+    if (m.includes('not confirmed')) return 'Email belum dikonfirmasi. Cek kotak masuk emailmu.';
+    if (m.includes('already registered')) return 'Email ini sudah terdaftar. Coba masuk.';
+    if (m.includes('password')) return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
+    if (m.includes('rate limit')) return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.';
+    return 'Terjadi kendala. Coba lagi sebentar.';
+  }
+
+  async function handleSubmit(e, kind) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const btn = form.querySelector('button[type="submit"]');
+    message(form, '');
+    if (!window.sb) { message(form, 'Supabase belum diatur. Isi dulu supabase-client.js.'); return; }
+
+    const inputs = form.querySelectorAll('input');
+    btn.disabled = true;
+    try {
+      let result;
+      if (kind === 'masuk') {
+        result = await sb.auth.signInWithPassword({ email: inputs[0].value.trim(), password: inputs[1].value });
+      } else {
+        result = await sb.auth.signUp({
+          email: inputs[1].value.trim(),
+          password: inputs[2].value,
+          options: { data: { name: inputs[0].value.trim() } }
+        });
+      }
+      if (result.error) { message(form, friendlyError(result.error)); return; }
+
+      if (kind === 'daftar' && !result.data.session) {
+        message(form, 'Akun dibuat. Cek emailmu untuk konfirmasi, lalu masuk.', true);
+      } else {
+        form.reset();
+        dlg.close();
+      }
+    } catch {
+      message(form, 'Tidak bisa terhubung. Periksa koneksi internetmu.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  forms.masuk.addEventListener('submit', (e) => handleSubmit(e, 'masuk'));
+  forms.daftar.addEventListener('submit', (e) => handleSubmit(e, 'daftar'));
+
+  // ====== Ubah tampilan sesuai status login ======
+  const authBoxes = [...document.querySelectorAll('.auth, .side-auth')];
+  authBoxes.forEach((box) => { box.dataset.guest = box.innerHTML; });
+
+  function applySession(session) {
+    const user = session && session.user;
+    document.body.classList.toggle('is-auth', !!user);
+    authBoxes.forEach((box) => {
+      if (!user) { box.innerHTML = box.dataset.guest; return; }
+      box.textContent = '';
+      const name = document.createElement('span');
+      name.className = 'user-name';
+      name.textContent = (user.user_metadata && user.user_metadata.name) || user.email;
+      const out = document.createElement('button');
+      out.type = 'button';
+      out.className = 'btn btn-ghost';
+      out.textContent = 'Keluar';
+      out.addEventListener('click', () => sb.auth.signOut());
+      box.append(name, out);
+    });
+  }
+
+  if (window.sb) {
+    sb.auth.onAuthStateChange((_event, session) => applySession(session));
+  }
 })();
