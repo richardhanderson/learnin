@@ -88,9 +88,18 @@
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // klik area gelap
 
   // ====== Supabase: masuk, daftar, keluar ======
-  function message(form, text, ok) {
+  function message(form, text, ok, action) {
     const el = form.querySelector('.auth-msg');
     el.textContent = text;
+    if (action) {
+      el.append(' ');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'auth-link';
+      b.textContent = action.label;
+      b.addEventListener('click', action.fn);
+      el.append(b);
+    }
     el.hidden = !text;
     el.className = 'auth-msg' + (ok ? ' ok' : '');
   }
@@ -125,7 +134,15 @@
           options: { data: { name: inputs[0].value.trim() } }
         });
       }
-      if (result.error) { message(form, friendlyError(result.error)); return; }
+      if (result.error) {
+        if (kind === 'masuk' && /invalid login/i.test(result.error.message || '')) {
+          message(form, 'Email atau kata sandi salah. Belum punya akun?', false,
+            { label: 'Daftar sekarang', fn: () => { message(form, ''); show('daftar'); } });
+        } else {
+          message(form, friendlyError(result.error));
+        }
+        return;
+      }
 
       if (kind === 'daftar' && !result.data.session) {
         message(form, 'Akun dibuat. Cek emailmu untuk konfirmasi, lalu masuk.', true);

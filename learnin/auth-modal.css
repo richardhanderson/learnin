@@ -44,3 +44,5 @@
 .is-auth .side-link.locked{opacity:1}
 .user-name{font-weight:800;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
 .auth .user-name{align-self:center}
+
+.auth-link{font:inherit;font-weight:800;color:var(--navy);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}

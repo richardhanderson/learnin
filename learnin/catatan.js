@@ -10,7 +10,7 @@ const el = {
   editorBox: $('editor-box'), editorEmpty: $('editor-empty'),
   title: $('title'), body: $('body'), status: $('status'),
   search: $('search'), topics: $('topics'), topicSelect: $('topic-select'), topicWrap: $('topic-wrap'),
-  topicForm: $('topic-form'), topicInput: $('topic-input'), btnDelTopic: $('btn-del-topic'), btnEditTopic: $('btn-edit-topic'), topicSubmit: $('topic-submit'), toolbar: $('toolbar'),
+  topicForm: $('topic-form'), topicInput: $('topic-input'), btnDelTopic: $('btn-del-topic'), btnEditTopic: $('btn-edit-topic'), topicSubmit: $('topic-submit'), toolbar: $('toolbar'), imgInput: $('img-input'),
   flash: $('flash'), recent: $('recent-list')
 };
 
@@ -399,10 +399,12 @@ async function renameTopic(name) {
 }
 
 // ---------- Isi catatan: HTML aman + teks biasa ----------
-const HTML_HINT = /<\/?(b|i|u|em|strong|div|p|br|span|ul|ol|li|font|h3)[\s>\/]/i;
+const HTML_HINT = /<\/?(b|i|u|em|strong|div|p|br|span|ul|ol|li|font|h3|img)[\s>\/]/i;
 const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'DIV', 'UL', 'OL', 'LI', 'H3']);
 const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'SVG', 'MATH']);
 const textCache = new Map();
+const IMG_BUCKET = 'note-images';
+const IMG_PREFIX = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '') + '/storage/v1/object/public/' + IMG_BUCKET + '/';
 
 function escapeHtml(t) {
   return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -416,6 +418,15 @@ function cleanNode(node) {
     cleanNode(ch);
     const tag = ch.tagName;
     if (DROP_TAGS.has(tag)) { ch.remove(); return; }
+    if (tag === 'IMG') {
+      const src = ch.getAttribute('src') || '';
+      if (!src.startsWith(IMG_PREFIX)) { ch.remove(); return; }
+      [...ch.attributes].forEach((a) => ch.removeAttribute(a.name));
+      ch.setAttribute('src', src);
+      ch.setAttribute('alt', 'Gambar catatan');
+      ch.setAttribute('loading', 'lazy');
+      return;
+    }
     if (tag === 'SPAN' || tag === 'FONT') {
       const bg = (ch.style && ch.style.backgroundColor) || '';
       if (bg && bg !== 'transparent' && /^(rgb|#)/i.test(bg)) {
@@ -457,6 +468,7 @@ function textOf(content) {
     t = content;
   }
   t = t.replace(/\s+/g, ' ').trim();
+  if (!t && /<img/i.test(content)) t = '[Gambar]';
   if (textCache.size > 500) textCache.clear();
   textCache.set(content, t);
   return t;
@@ -475,7 +487,7 @@ function setupToolbar() {
   el.toolbar.classList.toggle('locked', !user);
   el.toolbar.querySelectorAll('[data-fmt]').forEach((b) => {
     if (user) delete b.dataset.locked;
-    else b.dataset.locked = 'format teks';
+    else b.dataset.locked = b.dataset.fmt === 'image' ? 'sisipkan gambar' : 'format teks';
   });
 }
 
@@ -488,6 +500,7 @@ function updateToolbar() {
 }
 
 function applyFormat(fmt) {
+  if (fmt === 'image') { pickImage(); return; }
   el.body.focus();
   document.execCommand('styleWithCSS', false, false);
   if (fmt === 'highlight') {
@@ -500,6 +513,63 @@ function applyFormat(fmt) {
   }
   onEdit();
   updateToolbar();
+}
+
+// ---------- Sisipkan gambar (Supabase Storage) ----------
+let savedRange = null;
+
+function pickImage() {
+  const sel = document.getSelection();
+  savedRange = sel.rangeCount && el.body.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+  el.imgInput.click();
+}
+
+// Kecilkan gambar (maks. 1400 px) dan ubah ke JPEG supaya hemat penyimpanan
+async function compressImage(file, maxSide = 1400) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('gagal'))), 'image/jpeg', 0.85));
+}
+
+function insertImageUrl(url) {
+  el.body.focus();
+  const sel = document.getSelection();
+  sel.removeAllRanges();
+  if (savedRange) sel.addRange(savedRange);
+  else {
+    const r = document.createRange();
+    r.selectNodeContents(el.body);
+    r.collapse(false);
+    sel.addRange(r);
+  }
+  document.execCommand('insertImage', false, url);
+  onEdit();
+}
+
+async function uploadImage(file) {
+  if (!user || !file) return;
+  if (!file.type.startsWith('image/')) { showFlash('File harus berupa gambar.'); return; }
+  if (file.size > 15 * 1024 * 1024) { showFlash('Gambar terlalu besar. Maksimal 15 MB.'); return; }
+  setStatus('Mengunggah gambar…');
+  try {
+    const blob = await compressImage(file);
+    const path = user.id + '/' + crypto.randomUUID() + '.jpg';
+    const { error } = await sb.storage.from(IMG_BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+    if (error) throw error;
+    const { data } = sb.storage.from(IMG_BUCKET).getPublicUrl(path);
+    insertImageUrl(data.publicUrl);
+  } catch {
+    setStatus('Gagal mengunggah gambar');
+    showFlash('Gagal mengunggah gambar. Pastikan bucket note-images sudah dibuat di Supabase, lalu coba lagi.');
+  }
 }
 
 // ---------- Event ----------
@@ -524,6 +594,11 @@ el.topicForm.addEventListener('submit', async (e) => {
 $('topic-cancel').addEventListener('click', closeTopicForm);
 el.btnEditTopic.addEventListener('click', () => openTopicForm('edit'));
 el.btnDelTopic.addEventListener('click', deleteTopic);
+el.imgInput.addEventListener('change', () => {
+  const file = el.imgInput.files[0];
+  el.imgInput.value = '';
+  uploadImage(file);
+});
 el.toolbar.addEventListener('mousedown', (e) => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
 el.toolbar.addEventListener('click', (e) => {
   const b = e.target.closest('[data-fmt]');
