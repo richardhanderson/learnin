@@ -58,3 +58,12 @@
 .gate-card p{color:var(--muted);margin-bottom:1.2rem}
 .gate-card .btn{margin:.2rem}
 .note{margin-top:1rem;font-size:.9rem;color:var(--muted)}
+
+.qimg,.article-body img{display:block;max-width:100%;height:auto;margin:.2rem 0 1rem;border-radius:14px;border:1px solid var(--line)}
+.tag.paid,.status.paid{background:#FFE9B0;color:#7A4B00}
+.status.free{background:#E3F7EC;color:#0B6B3A}
+.tcard .tinfo{gap:.35rem}
+.article-video video{display:block;width:100%;max-width:760px;margin-bottom:1.2rem;border-radius:16px;background:#000}
+.lock-panel{max-width:520px;padding:1.2rem 1.4rem;border:2px dashed var(--yellow-d);border-radius:18px;background:#FFF8E1;margin-bottom:1rem}
+.lock-panel strong{display:block;color:var(--navy);font-weight:900;margin-bottom:.2rem}
+.lock-panel p{margin-bottom:.8rem;color:var(--muted)}

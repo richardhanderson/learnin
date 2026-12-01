@@ -47,3 +47,8 @@
 .rich-edit h3{font-size:1.1rem;margin:.4rem 0}
 .actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem}
 @media (max-width:640px){.row{flex-direction:column;align-items:stretch}.row-actions{justify-content:flex-start}.admin-bar{flex-direction:column}}
+
+.upload-preview{max-width:240px;max-height:180px;border-radius:12px;border:1px solid var(--line);object-fit:contain}
+.upload-preview[hidden],.fld button[hidden]{display:none}
+.fld input[type=file]{font-weight:400}
+.rich-edit img{max-width:100%;height:auto;border-radius:10px;margin:.4rem 0}

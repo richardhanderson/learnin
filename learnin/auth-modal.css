@@ -46,3 +46,9 @@
 .auth .user-name{align-self:center}
 
 .auth-link{font:inherit;font-weight:800;color:var(--navy);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+
+/* Gelembung "masuk dulu" */
+.auth-pop{position:fixed;z-index:60;width:min(280px,calc(100vw - 1rem));padding:1rem;background:var(--white);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(8,43,138,.25);color:var(--ink)}
+.auth-pop p{font-weight:700;margin-bottom:.8rem}
+.auth-pop-actions{display:flex;gap:.5rem}
+.auth-pop-actions .btn{flex:1;padding:.45rem .8rem}

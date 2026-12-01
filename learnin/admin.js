@@ -12,6 +12,39 @@
   const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
   const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
+  // ===== Unggah gambar & video =====
+  const IMG_BUCKET = 'content-images';
+  const VIDEO_BUCKET = 'materi-video';
+  const IMG_PREFIX = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '') + '/storage/v1/object/public/' + IMG_BUCKET + '/';
+
+  async function compress(file, maxSide = 1600) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('gagal memproses gambar'))), 'image/jpeg', 0.85));
+  }
+  async function uploadImage(file) {
+    if (!file.type.startsWith('image/')) throw new Error('file harus berupa gambar');
+    const path = 'img/' + crypto.randomUUID() + '.jpg';
+    const { error } = await sb.storage.from(IMG_BUCKET).upload(path, await compress(file), { contentType: 'image/jpeg', cacheControl: '31536000' });
+    if (error) throw error;
+    return sb.storage.from(IMG_BUCKET).getPublicUrl(path).data.publicUrl;
+  }
+  async function uploadVideo(file) {
+    if (!/^video\/(mp4|webm)$/.test(file.type)) throw new Error('format harus MP4 atau WebM');
+    if (file.size > 50 * 1024 * 1024) throw new Error('ukuran maksimal 50 MB');
+    const path = crypto.randomUUID() + (file.type === 'video/webm' ? '.webm' : '.mp4');
+    const { error } = await sb.storage.from(VIDEO_BUCKET).upload(path, file, { contentType: file.type });
+    if (error) throw error;
+    return path;
+  }
+
   // ===== Definisi tiap jenis konten =====
   const SEC = {
     soal: {
@@ -24,6 +57,7 @@
         { k: 'topic', l: 'Topik / subbab', t: 'text' },
         { k: 'difficulty', l: 'Tingkat kesulitan', t: 'select', opts: ['mudah', 'sedang', 'sulit'] },
         { k: 'question', l: 'Soal', t: 'textarea', rows: 5, req: 1 },
+        { k: 'image_url', l: 'Gambar untuk soal (opsional)', t: 'image' },
         { k: 'choices', l: 'Pilihan jawaban', t: 'choices' },
         { k: 'explanation', l: 'Pembahasan', t: 'textarea', rows: 4 },
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
@@ -32,23 +66,26 @@
     materi: {
       table: 'materials', noun: 'materi',
       title: (r) => r.title,
-      meta: (r) => [r.subtest, r.topic].filter(Boolean).join(', '),
-      defaults: { published: false },
+      meta: (r) => [r.subtest, r.topic, r.access === 'berbayar' ? 'berbayar' : 'gratis'].filter(Boolean).join(', '),
+      defaults: { published: false, access: 'gratis' },
       fields: [
         { k: 'subtest', l: 'Subtes', t: 'select', opts: SUBTES, req: 1 },
         { k: 'topic', l: 'Topik / subbab', t: 'text' },
         { k: 'title', l: 'Judul materi', t: 'text', req: 1 },
+        { k: 'access', l: 'Akses', t: 'select', opts: ['gratis', 'berbayar'] },
         { k: 'content', l: 'Isi materi', t: 'rich' },
+        { k: 'video_path', l: 'Video materi (opsional, hanya bisa ditonton setelah masuk)', t: 'video' },
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
       ]
     },
     tryout: {
       table: 'tryouts', noun: 'tryout',
       title: (r) => r.title,
-      meta: (r) => fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', ' + r.duration_minutes + ' menit',
-      defaults: { duration_minutes: 90, published: false },
+      meta: (r) => fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', ' + r.duration_minutes + ' menit, ' + (r.access === 'berbayar' ? 'berbayar' : 'gratis'),
+      defaults: { duration_minutes: 90, published: false, access: 'gratis' },
       fields: [
         { k: 'title', l: 'Nama tryout', t: 'text', req: 1 },
+        { k: 'access', l: 'Akses', t: 'select', opts: ['gratis', 'berbayar'] },
         { k: 'description', l: 'Deskripsi', t: 'textarea', rows: 3 },
         { k: 'starts_at', l: 'Mulai (waktu perangkatmu)', t: 'datetime', req: 1 },
         { k: 'ends_at', l: 'Selesai', t: 'datetime', req: 1 },
@@ -89,9 +126,13 @@
     const sec = SEC[current];
     $('count').textContent = 'Memuat…';
     $('rows').textContent = '';
-    const { data, error } = await sb.from(sec.table).select('*').order('created_at', { ascending: false });
+    const { data, error } = await sb.from(sec.table).select(current === 'materi' ? '*, material_contents(content, video_path)' : '*').order('created_at', { ascending: false });
     if (error) { $('count').textContent = 'Gagal memuat: ' + error.message; return; }
-    rows = data;
+    rows = data.map((r) => {
+      if (current !== 'materi') return r;
+      const c = Array.isArray(r.material_contents) ? r.material_contents[0] : r.material_contents;
+      return { ...r, content: c ? c.content : '', video_path: c ? c.video_path : null };
+    });
     renderRows();
   }
 
@@ -174,6 +215,44 @@
       return fs;
     }
 
+    if (f.t === 'image' || f.t === 'video') {
+      const isImg = f.t === 'image';
+      const lab2 = document.createElement('label');
+      lab2.htmlFor = 'f-' + f.k + '-file'; lab2.textContent = f.l;
+      const preview = document.createElement('img');
+      preview.className = 'upload-preview'; preview.alt = 'Pratinjau gambar';
+      const status = document.createElement('span'); status.className = 'hint';
+      const file = document.createElement('input');
+      file.type = 'file'; file.id = 'f-' + f.k + '-file';
+      file.accept = isImg ? 'image/png,image/jpeg,image/webp,image/gif' : 'video/mp4,video/webm';
+      const clear = document.createElement('button');
+      clear.type = 'button'; clear.className = 'mini danger'; clear.textContent = isImg ? 'Hapus gambar' : 'Hapus video';
+      const holder = document.createElement('div');
+      holder.id = 'f-' + f.k; holder.hidden = true; holder.dataset.value = v || '';
+      const refresh = () => {
+        const has = !!holder.dataset.value;
+        clear.hidden = !has;
+        preview.hidden = !isImg || !has;
+        if (isImg && has) preview.src = holder.dataset.value;
+        status.textContent = has ? (isImg ? 'Gambar terpasang.' : 'Video terpasang.')
+          : (isImg ? 'Belum ada gambar.' : 'Belum ada video (MP4 atau WebM, maksimal 50 MB).');
+      };
+      file.addEventListener('change', async () => {
+        const fl = file.files[0]; file.value = '';
+        if (!fl) return;
+        status.textContent = 'Mengunggah…';
+        $('f-save').disabled = true;
+        try { holder.dataset.value = isImg ? await uploadImage(fl) : await uploadVideo(fl); }
+        catch (e) { status.textContent = 'Gagal mengunggah: ' + (e.message || 'coba lagi'); $('f-save').disabled = false; return; }
+        $('f-save').disabled = false;
+        refresh();
+      });
+      clear.addEventListener('click', () => { holder.dataset.value = ''; refresh(); });
+      refresh();
+      w.append(lab2, preview, status, file, clear, holder);
+      return w;
+    }
+
     if (f.t === 'checkbox') {
       w.classList.add('check');
       const cb = document.createElement('input');
@@ -191,11 +270,32 @@
     if (f.t === 'rich') {
       const wrap = document.createElement('div'); wrap.className = 'rich-wrap';
       const bar = document.createElement('div'); bar.className = 'rich-bar';
-      [['B', 'bold', 'Tebal'], ['I', 'italic', 'Miring'], ['H', 'h3', 'Judul bagian'], ['•', 'insertUnorderedList', 'Daftar poin'], ['1.', 'insertOrderedList', 'Daftar nomor']].forEach(([txt, cmd, title]) => {
+      let savedRange = null;
+      const imgIn = document.createElement('input');
+      imgIn.type = 'file'; imgIn.accept = 'image/png,image/jpeg,image/webp,image/gif'; imgIn.hidden = true;
+      imgIn.addEventListener('change', async () => {
+        const fl = imgIn.files[0]; imgIn.value = '';
+        if (!fl) return;
+        try {
+          const url = await uploadImage(fl);
+          const ed2 = $('f-' + f.k); ed2.focus();
+          const s = document.getSelection(); s.removeAllRanges();
+          if (savedRange) s.addRange(savedRange);
+          else { const r = document.createRange(); r.selectNodeContents(ed2); r.collapse(false); s.addRange(r); }
+          document.execCommand('insertImage', false, url);
+        } catch (e) { formError('Gagal mengunggah gambar: ' + (e.message || 'coba lagi')); }
+      });
+      [['B', 'bold', 'Tebal'], ['I', 'italic', 'Miring'], ['H', 'h3', 'Judul bagian'], ['•', 'insertUnorderedList', 'Daftar poin'], ['1.', 'insertOrderedList', 'Daftar nomor'], ['Gambar', 'image', 'Sisipkan gambar']].forEach(([txt, cmd, title]) => {
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = txt; b.title = title; b.setAttribute('aria-label', title);
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.addEventListener('click', () => {
+          if (cmd === 'image') {
+            const s = document.getSelection();
+            savedRange = s.rangeCount && $('f-' + f.k).contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
+            imgIn.click();
+            return;
+          }
           $('f-' + f.k).focus();
           if (cmd === 'h3') document.execCommand('formatBlock', false, document.queryCommandValue('formatBlock').toLowerCase() === 'h3' ? 'div' : 'h3');
           else document.execCommand(cmd);
@@ -207,7 +307,7 @@
       ed.setAttribute('role', 'textbox'); ed.setAttribute('aria-multiline', 'true');
       ed.innerHTML = cleanRich(v || '');
       ed.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
-      wrap.append(bar, ed); w.append(wrap);
+      wrap.append(bar, ed, imgIn); w.append(wrap);
       return w;
     }
 
@@ -256,7 +356,8 @@
       }
       const el = $('f-' + f.k);
       let val;
-      if (f.t === 'checkbox') val = el.checked;
+      if (f.t === 'image' || f.t === 'video') val = el.dataset.value || null;
+      else if (f.t === 'checkbox') val = el.checked;
       else if (f.t === 'rich') val = cleanRich(el.innerHTML);
       else if (f.t === 'datetime') val = el.value ? new Date(el.value).toISOString() : null;
       else if (f.t === 'number') val = el.value === '' ? null : Number(el.value);
@@ -279,6 +380,13 @@
       if (c.nodeType === 3) return;
       if (c.nodeType !== 1) { c.remove(); return; }
       cleanNode(c);
+      if (c.tagName === 'IMG') {
+        const src = c.getAttribute('src') || '';
+        if (!src.startsWith(IMG_PREFIX)) { c.remove(); return; }
+        [...c.attributes].forEach((x) => c.removeAttribute(x.name));
+        c.setAttribute('src', src); c.setAttribute('alt', 'Gambar materi');
+        return;
+      }
       if (DROP.has(c.tagName)) { c.remove(); return; }
       if (!OK.has(c.tagName)) { c.replaceWith(...c.childNodes); return; }
       [...c.attributes].forEach((a) => c.removeAttribute(a.name));
@@ -298,9 +406,21 @@
     $('f-save').disabled = true;
     const table = SEC[current].table;
     const payload = { ...out, updated_at: new Date().toISOString() };
-    const { error } = editing
-      ? await sb.from(table).update(payload).eq('id', editing.id)
-      : await sb.from(table).insert(payload);
+    let error;
+    if (current === 'materi') {
+      const { content, video_path, ...meta } = payload;
+      let id = editing && editing.id;
+      if (editing) ({ error } = await sb.from('materials').update(meta).eq('id', id));
+      else {
+        const r = await sb.from('materials').insert(meta).select('id').single();
+        error = r.error; id = r.data && r.data.id;
+      }
+      if (!error) ({ error } = await sb.from('material_contents').upsert({ material_id: id, content, video_path }));
+    } else {
+      ({ error } = editing
+        ? await sb.from(table).update(payload).eq('id', editing.id)
+        : await sb.from(table).insert(payload));
+    }
     $('f-save').disabled = false;
     if (error) { formError('Gagal menyimpan: ' + error.message); return; }
     $('dlg').close();

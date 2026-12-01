@@ -5,6 +5,7 @@
   const SUBTES = ['Penalaran Umum', 'Pengetahuan & Pemahaman Umum', 'Pemahaman Bacaan & Menulis',
     'Pengetahuan Kuantitatif', 'Literasi Bahasa Indonesia', 'Literasi Bahasa Inggris', 'Penalaran Matematika'];
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const IMG_PREFIX = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '') + '/storage/v1/object/public/content-images/';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const fmtDate = (iso) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const plain = (h) => new DOMParser().parseFromString(String(h || '').replace(/<\/(div|p|li|h3)>|<br\s*\/?>/gi, ' '), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
@@ -37,7 +38,7 @@
       if (reset) { loaded = 0; $('list').textContent = ''; }
       const my = ++token;
       $('info').textContent = 'Memuat soal…';
-      let req = sb.from('questions').select('*', { count: 'exact' })
+      let req = sb.from('questions').select('*', { count: 'exact' }).eq('published', true)
         .order('created_at', { ascending: true }).range(loaded, loaded + PAGE - 1);
       if (subtes !== 'all') req = req.eq('subtest', subtes);
       if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%');
@@ -90,7 +91,13 @@
         b.addEventListener('click', () => answer(i));
         btns.push(b); box.append(b);
       });
-      card.append(meta, text, box, feedback);
+      card.append(meta, text);
+      if (r.image_url && r.image_url.startsWith(IMG_PREFIX)) {
+        const img = el('img', 'qimg');
+        img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';
+        card.append(img);
+      }
+      card.append(box, feedback);
       $('list').append(card);
     }
 
@@ -109,6 +116,13 @@
       if (c.nodeType === 3) return;
       if (c.nodeType !== 1) { c.remove(); return; }
       cleanNode(c);
+      if (c.tagName === 'IMG') {
+        const src = c.getAttribute('src') || '';
+        if (!src.startsWith(IMG_PREFIX)) { c.remove(); return; }
+        [...c.attributes].forEach((x) => c.removeAttribute(x.name));
+        c.setAttribute('src', src); c.setAttribute('alt', 'Gambar materi'); c.setAttribute('loading', 'lazy');
+        return;
+      }
       if (DROP.has(c.tagName)) { c.remove(); return; }
       if (!OK.has(c.tagName)) { c.replaceWith(...c.childNodes); return; }
       [...c.attributes].forEach((a) => c.removeAttribute(a.name));
@@ -121,20 +135,27 @@
   }
 
   function initMateri() {
-    let subtes = 'all', term = '', items = [], token = 0;
+    let subtes = 'all', term = '', items = [], token = 0, lastUid;
+    const SEL = '*, material_contents(content, video_path)';
     const fromUrl = new URLSearchParams(location.search).get('subtes');
     if (SUBTES.includes(fromUrl)) subtes = fromUrl;
+
+    // isi materi hanya ada kalau siswa berhak membacanya (gratis atau sudah dibeli)
+    const flat = (m) => {
+      const c = Array.isArray(m.material_contents) ? m.material_contents[0] : m.material_contents;
+      return { ...m, content: c ? c.content : '', video_path: c ? c.video_path : null, locked: m.access === 'berbayar' && !c };
+    };
 
     async function load() {
       const my = ++token;
       $('info').textContent = 'Memuat materi…';
-      let req = sb.from('materials').select('*').order('created_at', { ascending: true }).limit(200);
+      let req = sb.from('materials').select(SEL).eq('published', true).order('created_at', { ascending: true }).limit(200);
       if (subtes !== 'all') req = req.eq('subtest', subtes);
       if (term) req = req.or('title.ilike.%' + term + '%,topic.ilike.%' + term + '%');
       const { data, error } = await req;
       if (my !== token) return;
       if (error) { $('info').textContent = 'Gagal memuat materi. Coba muat ulang halaman.'; return; }
-      items = data;
+      items = data.map(flat);
       renderList();
     }
 
@@ -147,10 +168,34 @@
         const meta = el('div', 'qmeta');
         meta.append(el('span', 'tag', m.subtest));
         if (m.topic) meta.append(el('span', 'tag', m.topic));
-        c.append(meta, el('strong', '', m.title), el('p', '', plain(m.content)));
+        if (m.access === 'berbayar') meta.append(el('span', 'tag paid', 'Berbayar'));
+        if (m.video_path) meta.append(el('span', 'tag', 'Video'));
+        const preview = m.locked ? 'Materi berbayar. Buka untuk melihat isinya.' : plain(m.content);
+        c.append(meta, el('strong', '', m.title), el('p', '', preview));
         c.addEventListener('click', () => { location.hash = m.id; });
         $('list').append(c);
       });
+    }
+
+    async function showVideo(m) {
+      const box = $('article-video');
+      box.textContent = '';
+      if (!m.video_path) return;
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) {
+        const note = el('div', 'lock-panel');
+        note.append(el('strong', '', 'Materi ini punya video.'), el('p', '', 'Masuk untuk menontonnya.'));
+        const a = el('a', 'btn btn-solid', 'Masuk'); a.href = '#'; a.dataset.auth = 'masuk';
+        note.append(a); box.append(note);
+        return;
+      }
+      const { data, error } = await sb.storage.from('materi-video').createSignedUrl(m.video_path, 3600);
+      if (error || !data) { box.append(el('p', 'info', 'Video belum bisa diputar. Coba lagi nanti.')); return; }
+      const v = document.createElement('video');
+      v.controls = true; v.preload = 'metadata'; v.playsInline = true;
+      v.setAttribute('controlsList', 'nodownload');
+      v.src = data.signedUrl;
+      box.append(v);
     }
 
     async function showFromHash() {
@@ -158,15 +203,25 @@
       if (!id) { $('article').hidden = true; $('list-view').hidden = false; return; }
       let m = items.find((x) => x.id === id);
       if (!m) {
-        const { data } = await sb.from('materials').select('*').eq('id', id).maybeSingle();
-        m = data;
+        const { data } = await sb.from('materials').select(SEL).eq('id', id).eq('published', true).maybeSingle();
+        m = data ? flat(data) : null;
       }
       if (!m) { location.hash = ''; return; }
       $('article-tags').textContent = '';
       $('article-tags').append(el('span', 'tag', m.subtest));
       if (m.topic) $('article-tags').append(el('span', 'tag', m.topic));
+      if (m.access === 'berbayar') $('article-tags').append(el('span', 'tag paid', 'Berbayar'));
       $('article-title').textContent = m.title;
-      $('article-body').innerHTML = safeHtml(m.content);
+      $('article-video').textContent = '';
+      $('article-body').textContent = '';
+      if (m.locked) {
+        const p = el('div', 'lock-panel');
+        p.append(el('strong', '', 'Materi ini berbayar'), el('p', '', 'Pembelian materi akan segera dibuka. Sementara itu, kamu bisa mencoba materi dan soal yang gratis.'));
+        $('article-body').append(p);
+      } else {
+        $('article-body').innerHTML = safeHtml(m.content);
+        showVideo(m);
+      }
       $('list-view').hidden = true;
       $('article').hidden = false;
       window.scrollTo(0, 0);
@@ -178,6 +233,14 @@
     $('back').addEventListener('click', () => { location.hash = ''; });
     window.addEventListener('hashchange', showFromHash);
     load().then(showFromHash);
+    // setelah masuk/keluar, hak baca bisa berubah: muat ulang
+    sb.auth.onAuthStateChange((_e, session) => {
+      const uid = session && session.user ? session.user.id : null;
+      if (lastUid === undefined) { lastUid = uid; return; }
+      if (uid === lastUid) return;
+      lastUid = uid;
+      setTimeout(() => load().then(showFromHash), 0);
+    });
   }
 
   // ===================== TRYOUT =====================
@@ -208,7 +271,7 @@
       view.textContent = '';
       if (!user) { view.append(gateCard()); return; }
       view.append(el('p', 'info', 'Memuat tryout…'));
-      const { data, error } = await sb.from('tryouts').select('*').order('starts_at', { ascending: true });
+      const { data, error } = await sb.from('tryouts').select('*').eq('published', true).order('starts_at', { ascending: true });
       view.textContent = '';
       if (error) { view.append(el('p', 'info', 'Gagal memuat tryout. Coba muat ulang halaman.')); return; }
       if (!data.length) { view.append(el('p', 'info', 'Belum ada tryout yang dijadwalkan. Pantau terus ya!')); return; }
@@ -217,7 +280,7 @@
         const [cls, label] = statusOf(t);
         const card = el('article', 'tcard');
         const info = el('div', 'tinfo');
-        info.append(el('span', 'status ' + cls, label), el('h2', '', t.title));
+        info.append(el('span', 'status ' + cls, label), el('span', 'status ' + (t.access === 'berbayar' ? 'paid' : 'free'), t.access === 'berbayar' ? 'Berbayar' : 'Gratis'), el('h2', '', t.title));
         if (t.description) info.append(el('p', '', t.description));
         info.append(el('p', '', fmtDate(t.starts_at) + ' sampai ' + fmtDate(t.ends_at) + ', durasi ' + t.duration_minutes + ' menit'));
         const btn = el('button', 'btn btn-solid', 'Mulai tryout');
