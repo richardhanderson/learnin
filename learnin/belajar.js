@@ -1,0 +1,248 @@
+// Halaman siswa: Bank soal, Materi, Tryout. Semua data dibaca dari Supabase.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const page = document.body.dataset.page;
+  const SUBTES = ['Penalaran Umum', 'Pengetahuan & Pemahaman Umum', 'Pemahaman Bacaan & Menulis',
+    'Pengetahuan Kuantitatif', 'Literasi Bahasa Indonesia', 'Literasi Bahasa Inggris', 'Penalaran Matematika'];
+  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const fmtDate = (iso) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const plain = (h) => new DOMParser().parseFromString(String(h || '').replace(/<\/(div|p|li|h3)>|<br\s*\/?>/gi, ' '), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+  // Hapus karakter yang merusak filter pencarian Supabase
+  const cleanTerm = (s) => s.replace(/[,()%_*\\]/g, ' ').trim();
+
+  function renderChips(selected, onPick) {
+    const box = $('chips');
+    box.textContent = '';
+    ['Semua'].concat(SUBTES).forEach((name) => {
+      const value = name === 'Semua' ? 'all' : name;
+      const b = el('button', 'chip', name);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(selected === value));
+      b.addEventListener('click', () => onPick(value));
+      box.append(b);
+    });
+  }
+
+  // ===================== BANK SOAL =====================
+  function initSoal() {
+    const PAGE = 20;
+    const fromUrl = new URLSearchParams(location.search).get('subtes');
+    let subtes = SUBTES.includes(fromUrl) ? fromUrl : 'all';
+    let term = '', loaded = 0, total = 0, token = 0;
+
+    async function load(reset) {
+      if (reset) { loaded = 0; $('list').textContent = ''; }
+      const my = ++token;
+      $('info').textContent = 'Memuat soal…';
+      let req = sb.from('questions').select('*', { count: 'exact' })
+        .order('created_at', { ascending: true }).range(loaded, loaded + PAGE - 1);
+      if (subtes !== 'all') req = req.eq('subtest', subtes);
+      if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%');
+      const { data, error, count } = await req;
+      if (my !== token) return;
+      if (error) { $('info').textContent = 'Gagal memuat soal. Coba muat ulang halaman.'; return; }
+      total = count || 0;
+      data.forEach(renderQuestion);
+      loaded += data.length;
+      $('more').hidden = loaded >= total;
+      $('info').textContent = total ? total + ' soal' : 'Belum ada soal untuk pilihan ini.';
+    }
+
+    function renderQuestion(r) {
+      const card = el('article', 'qitem');
+      const meta = el('div', 'qmeta');
+      meta.append(el('span', 'tag', r.subtest));
+      if (r.topic) meta.append(el('span', 'tag', r.topic));
+      meta.append(el('span', 'tag ' + r.difficulty, r.difficulty));
+      const text = el('p', 'qtext', r.question);
+      const box = el('div', 'choices');
+      const feedback = el('div', 'feedback');
+      feedback.setAttribute('aria-live', 'polite');
+      const btns = [];
+
+      function reset() {
+        btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; });
+        feedback.textContent = '';
+      }
+      function answer(i) {
+        btns.forEach((b, j) => { b.disabled = true; if (j === r.answer) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
+        feedback.textContent = '';
+        const ok = i === r.answer;
+        feedback.append(el('p', 'verdict ' + (ok ? 'ok' : 'no'), ok ? 'Benar!' : 'Belum tepat. Jawaban yang benar: ' + LETTERS[r.answer]));
+        if (r.explanation) {
+          const ex = el('div', 'explain');
+          ex.append(el('b', '', 'Pembahasan'), document.createTextNode(r.explanation));
+          feedback.append(ex);
+        }
+        const redo = el('button', 'btn btn-ghost redo', 'Ulangi soal');
+        redo.type = 'button';
+        redo.addEventListener('click', reset);
+        feedback.append(redo);
+      }
+
+      (r.options || []).forEach((opt, i) => {
+        const b = el('button', 'choice-btn');
+        b.type = 'button';
+        b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+        b.addEventListener('click', () => answer(i));
+        btns.push(b); box.append(b);
+      });
+      card.append(meta, text, box, feedback);
+      $('list').append(card);
+    }
+
+    const pick = (v) => { subtes = v; renderChips(subtes, pick); load(true); };
+    renderChips(subtes, pick);
+    $('search').addEventListener('input', debounce(() => { term = cleanTerm($('search').value); load(true); }, 300));
+    $('more').addEventListener('click', () => load(false));
+    load(true);
+  }
+
+  // ===================== MATERI =====================
+  const OK = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'H3', 'UL', 'OL', 'LI', 'P', 'DIV', 'BR']);
+  const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'SVG']);
+  function cleanNode(n) {
+    [...n.childNodes].forEach((c) => {
+      if (c.nodeType === 3) return;
+      if (c.nodeType !== 1) { c.remove(); return; }
+      cleanNode(c);
+      if (DROP.has(c.tagName)) { c.remove(); return; }
+      if (!OK.has(c.tagName)) { c.replaceWith(...c.childNodes); return; }
+      [...c.attributes].forEach((a) => c.removeAttribute(a.name));
+    });
+  }
+  function safeHtml(html) {
+    const d = new DOMParser().parseFromString(html || '', 'text/html');
+    cleanNode(d.body);
+    return d.body.innerHTML;
+  }
+
+  function initMateri() {
+    let subtes = 'all', term = '', items = [], token = 0;
+    const fromUrl = new URLSearchParams(location.search).get('subtes');
+    if (SUBTES.includes(fromUrl)) subtes = fromUrl;
+
+    async function load() {
+      const my = ++token;
+      $('info').textContent = 'Memuat materi…';
+      let req = sb.from('materials').select('*').order('created_at', { ascending: true }).limit(200);
+      if (subtes !== 'all') req = req.eq('subtest', subtes);
+      if (term) req = req.or('title.ilike.%' + term + '%,topic.ilike.%' + term + '%');
+      const { data, error } = await req;
+      if (my !== token) return;
+      if (error) { $('info').textContent = 'Gagal memuat materi. Coba muat ulang halaman.'; return; }
+      items = data;
+      renderList();
+    }
+
+    function renderList() {
+      $('list').textContent = '';
+      $('info').textContent = items.length ? items.length + ' materi' : 'Belum ada materi untuk pilihan ini.';
+      items.forEach((m) => {
+        const c = el('button', 'mcard');
+        c.type = 'button';
+        const meta = el('div', 'qmeta');
+        meta.append(el('span', 'tag', m.subtest));
+        if (m.topic) meta.append(el('span', 'tag', m.topic));
+        c.append(meta, el('strong', '', m.title), el('p', '', plain(m.content)));
+        c.addEventListener('click', () => { location.hash = m.id; });
+        $('list').append(c);
+      });
+    }
+
+    async function showFromHash() {
+      const id = decodeURIComponent(location.hash.slice(1));
+      if (!id) { $('article').hidden = true; $('list-view').hidden = false; return; }
+      let m = items.find((x) => x.id === id);
+      if (!m) {
+        const { data } = await sb.from('materials').select('*').eq('id', id).maybeSingle();
+        m = data;
+      }
+      if (!m) { location.hash = ''; return; }
+      $('article-tags').textContent = '';
+      $('article-tags').append(el('span', 'tag', m.subtest));
+      if (m.topic) $('article-tags').append(el('span', 'tag', m.topic));
+      $('article-title').textContent = m.title;
+      $('article-body').innerHTML = safeHtml(m.content);
+      $('list-view').hidden = true;
+      $('article').hidden = false;
+      window.scrollTo(0, 0);
+    }
+
+    const pick = (v) => { subtes = v; renderChips(subtes, pick); load(); };
+    renderChips(subtes, pick);
+    $('search').addEventListener('input', debounce(() => { term = cleanTerm($('search').value); load(); }, 300));
+    $('back').addEventListener('click', () => { location.hash = ''; });
+    window.addEventListener('hashchange', showFromHash);
+    load().then(showFromHash);
+  }
+
+  // ===================== TRYOUT =====================
+  function initTryout() {
+    const view = $('view');
+    let lastUid;
+
+    function gateCard() {
+      const c = el('div', 'gate-card');
+      c.append(
+        el('h2', '', 'Masuk untuk membuka Tryout'),
+        el('p', '', 'Cukup masuk agar skor dan riwayat tryoutmu tersimpan dan bisa kamu lihat lagi kapan saja.')
+      );
+      [['Masuk', 'masuk', 'btn btn-solid btn-lg'], ['Daftar', 'daftar', 'btn btn-outline btn-lg']].forEach(([t, a, cls]) => {
+        const l = el('a', cls, t); l.href = '#'; l.dataset.auth = a; c.append(l);
+      });
+      return c;
+    }
+
+    function statusOf(t) {
+      const now = Date.now();
+      if (now < new Date(t.starts_at)) return ['soon', 'Akan dibuka'];
+      if (now > new Date(t.ends_at)) return ['done', 'Sudah berakhir'];
+      return ['open', 'Sedang dibuka'];
+    }
+
+    async function render(user) {
+      view.textContent = '';
+      if (!user) { view.append(gateCard()); return; }
+      view.append(el('p', 'info', 'Memuat tryout…'));
+      const { data, error } = await sb.from('tryouts').select('*').order('starts_at', { ascending: true });
+      view.textContent = '';
+      if (error) { view.append(el('p', 'info', 'Gagal memuat tryout. Coba muat ulang halaman.')); return; }
+      if (!data.length) { view.append(el('p', 'info', 'Belum ada tryout yang dijadwalkan. Pantau terus ya!')); return; }
+      const grid = el('div', 'tgrid');
+      data.forEach((t) => {
+        const [cls, label] = statusOf(t);
+        const card = el('article', 'tcard');
+        const info = el('div', 'tinfo');
+        info.append(el('span', 'status ' + cls, label), el('h2', '', t.title));
+        if (t.description) info.append(el('p', '', t.description));
+        info.append(el('p', '', fmtDate(t.starts_at) + ' sampai ' + fmtDate(t.ends_at) + ', durasi ' + t.duration_minutes + ' menit'));
+        const btn = el('button', 'btn btn-solid', 'Mulai tryout');
+        btn.type = 'button';
+        btn.disabled = true;
+        btn.title = 'Pengerjaan tryout segera tersedia';
+        card.append(info, btn);
+        grid.append(card);
+      });
+      view.append(grid, el('p', 'note', 'Pengerjaan tryout (soal, timer, dan skor) sedang disiapkan dan akan segera tersedia.'));
+    }
+
+    if (!window.sb) { view.append(gateCard()); return; }
+    sb.auth.onAuthStateChange((_e, session) => {
+      const u = session && session.user;
+      const uid = u ? u.id : null;
+      if (uid === lastUid) return;
+      lastUid = uid;
+      setTimeout(() => render(u), 0);
+    });
+  }
+
+  // ===================== MULAI =====================
+  if (page === 'tryout') { initTryout(); return; }
+  if (!window.sb) { $('info').textContent = 'Supabase belum diatur. Isi dulu supabase-client.js.'; return; }
+  if (page === 'soal') initSoal();
+  if (page === 'materi') initMateri();
+})();

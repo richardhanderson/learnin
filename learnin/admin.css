@@ -8,8 +8,8 @@
 .tabs{display:flex;gap:.4rem;margin-bottom:1rem;flex-wrap:wrap}
 .tabs button{font:inherit;font-weight:800;padding:.5rem 1.2rem;border:2px solid var(--line);border-radius:999px;background:var(--white);color:var(--ink);cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
-.bar{display:flex;gap:.7rem;margin-bottom:.6rem}
-.bar .search{flex:1}
+.admin-bar{display:flex;gap:.7rem;margin-bottom:.6rem}
+.admin-bar .search{flex:1}
 .search{font:inherit;padding:.7rem 1.1rem;border:2px solid var(--line);border-radius:999px;background:var(--white)}
 .search:focus{outline:0;border-color:var(--blue)}
 .count{font-size:.9rem;color:var(--muted);margin-bottom:.6rem}
@@ -46,4 +46,4 @@
 .rich-edit ul,.rich-edit ol{padding-left:1.5rem}
 .rich-edit h3{font-size:1.1rem;margin:.4rem 0}
 .actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem}
-@media (max-width:640px){.row{flex-direction:column;align-items:stretch}.row-actions{justify-content:flex-start}.bar{flex-direction:column}}
+@media (max-width:640px){.row{flex-direction:column;align-items:stretch}.row-actions{justify-content:flex-start}.admin-bar{flex-direction:column}}

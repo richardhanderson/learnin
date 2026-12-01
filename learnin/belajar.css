@@ -1,0 +1,60 @@
+.page-title{font-size:2rem;font-weight:900;color:var(--navy);margin-bottom:.3rem}
+.lead{color:var(--muted);margin-bottom:1.2rem;max-width:60ch}
+.search{font:inherit;width:100%;max-width:520px;padding:.75rem 1.1rem;border:2px solid var(--line);border-radius:999px;background:var(--white);color:var(--ink)}
+.search:focus{outline:0;border-color:var(--blue)}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0 .4rem}
+.chip{font:inherit;font-weight:700;font-size:.9rem;cursor:pointer;padding:.4rem 1rem;border:2px solid var(--line);border-radius:999px;background:var(--white);color:var(--ink)}
+.chip:hover{border-color:var(--blue)}
+.chip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.info{color:var(--muted);font-size:.9rem;margin:.6rem 0 1rem;min-height:1.4em}
+.qmeta{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.6rem}
+.tag{font-size:.78rem;font-weight:800;border-radius:999px;padding:.1rem .7rem;background:#EAF0FF;color:var(--navy)}
+.tag.sulit{background:#FDECEA;color:#C0261D}.tag.mudah{background:#E3F7EC;color:#0B6B3A}.tag.sedang{background:#FFF1B8;color:var(--ink)}
+
+/* Bank soal */
+.qlist{display:grid;gap:1rem;max-width:820px}
+.qitem{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:1.3rem 1.4rem}
+.qtext{font-weight:700;white-space:pre-wrap;margin-bottom:1rem}
+.choices{display:grid;gap:.5rem}
+.choice-btn{display:flex;align-items:flex-start;gap:.8rem;width:100%;text-align:left;font:inherit;padding:.65rem .9rem;border:2px solid var(--line);border-radius:14px;background:var(--white);color:var(--ink);cursor:pointer}
+.choice-btn:hover:not(:disabled){border-color:var(--blue);background:#F3F7FF}
+.choice-btn:disabled{color:var(--ink);cursor:default}
+.choice-btn .letter{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--bg);color:var(--navy);font-weight:800}
+.choice-btn.right{border-color:#2DA66A;background:#E3F7EC}
+.choice-btn.right .letter{background:#2DA66A;color:#fff}
+.choice-btn.wrong{border-color:#D9453B;background:#FDECEA}
+.choice-btn.wrong .letter{background:#D9453B;color:#fff}
+.feedback{margin-top:1rem}
+.feedback .verdict{font-weight:900}
+.feedback .verdict.ok{color:#0B6B3A}.feedback .verdict.no{color:#C0261D}
+.explain{margin-top:.6rem;padding:.8rem 1rem;border-radius:14px;background:var(--bg);white-space:pre-wrap}
+.explain b{display:block;color:var(--navy);margin-bottom:.2rem}
+.redo{margin-top:.7rem}
+.more{margin-top:1.2rem}
+
+/* Materi */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem}
+.mcard{display:block;text-align:left;font:inherit;cursor:pointer;background:var(--white);border:1px solid var(--line);border-radius:20px;padding:1.2rem;color:var(--ink);transition:transform .15s}
+.mcard:hover{transform:translateY(-3px);border-color:var(--blue)}
+.mcard strong{display:block;font-size:1.1rem;font-weight:900;color:var(--navy);margin:.3rem 0 .4rem}
+.mcard p{color:var(--muted);font-size:.92rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.article{max-width:760px}
+.article .btn{margin-bottom:1.2rem}
+.article-body{font-size:1.05rem;line-height:1.85;overflow-wrap:anywhere}
+.article-body h3{font-size:1.25rem;font-weight:900;color:var(--navy);margin:1.4rem 0 .4rem}
+.article-body ul,.article-body ol{padding-left:1.5rem;margin:.5rem 0}
+.article-body p,.article-body div{margin-bottom:.4rem}
+
+/* Tryout */
+.tgrid{display:grid;gap:1rem;max-width:820px}
+.tcard{display:flex;gap:1.2rem;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--white);border:1px solid var(--line);border-radius:22px;padding:1.3rem 1.4rem}
+.tcard h2{font-size:1.2rem;font-weight:900;color:var(--navy)}
+.tcard p{color:var(--muted);font-size:.92rem}
+.tinfo{display:grid;gap:.2rem;flex:1;min-width:220px}
+.status{font-size:.78rem;font-weight:800;border-radius:999px;padding:.1rem .7rem;width:fit-content}
+.status.soon{background:#FFF1B8}.status.open{background:#E3F7EC;color:#0B6B3A}.status.done{background:#EEF1F8;color:var(--muted)}
+.gate-card{max-width:560px;text-align:center;margin:1.5rem 0;padding:2rem;background:var(--white);border:1px solid var(--line);border-radius:26px;box-shadow:10px 10px 0 var(--cyan)}
+.gate-card h2{font-size:1.4rem;font-weight:900;color:var(--navy);margin-bottom:.5rem}
+.gate-card p{color:var(--muted);margin-bottom:1.2rem}
+.gate-card .btn{margin:.2rem}
+.note{margin-top:1rem;font-size:.9rem;color:var(--muted)}
