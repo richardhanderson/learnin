@@ -11,7 +11,7 @@ const el = {
   title: $('title'), body: $('body'), status: $('status'),
   search: $('search'), topics: $('topics'), topicSelect: $('topic-select'), topicWrap: $('topic-wrap'),
   topicForm: $('topic-form'), topicInput: $('topic-input'), btnDelTopic: $('btn-del-topic'),
-  flash: $('flash')
+  flash: $('flash'), recent: $('recent-list')
 };
 
 let user = null;          // null = guest
@@ -112,10 +112,11 @@ function renderList() {
       date.append(tag);
     }
     btn.append(title, preview, date);
-    btn.addEventListener('click', () => openNote(note.id));
+    btn.addEventListener('click', () => openNote(note.id, true));
     li.append(btn);
     el.list.append(li);
   });
+  renderRecent();
 }
 
 function renderTopics() {
@@ -181,10 +182,80 @@ function setupSearch() {
   }
 }
 
+// ---------- Terakhir dibuka ----------
+const MAX_RECENT = 5;
+
+function recentNotes() {
+  return notes
+    .filter((n) => n.last_opened_at)
+    .sort((a, b) => new Date(b.last_opened_at) - new Date(a.last_opened_at))
+    .slice(0, MAX_RECENT);
+}
+
+function renderRecent() {
+  el.recent.textContent = '';
+  if (!user) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'recent-empty';
+    b.dataset.locked = 'catatan terakhir dibuka';
+    b.innerHTML = 'Masuk untuk melihat catatan yang terakhir kamu buka <svg class="lock"><use href="#i-lock"/></svg>';
+    el.recent.append(b);
+    return;
+  }
+  const items = recentNotes();
+  if (!items.length) {
+    const p = document.createElement('p');
+    p.className = 'recent-empty';
+    p.textContent = 'Catatan yang kamu buka akan muncul di sini, jadi mudah dibuka lagi.';
+    el.recent.append(p);
+    return;
+  }
+  items.forEach((note) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'recent-card' + (note.id === activeId ? ' active' : '');
+    const title = document.createElement('strong');
+    title.textContent = note.title.trim() || 'Tanpa judul';
+    const preview = document.createElement('span');
+    preview.textContent = note.content.trim().slice(0, 50) || 'Catatan kosong';
+    const when = document.createElement('small');
+    when.textContent = 'Dibuka ' + formatDate(note.last_opened_at);
+    b.append(title, preview, when);
+    b.addEventListener('click', () => openFromRecent(note.id));
+    el.recent.append(b);
+  });
+}
+
+function recordOpen(id) {
+  const note = notes.find((n) => n.id === id);
+  if (!note || !user) return;
+  const top = recentNotes()[0];
+  if (top && top.id === id) return;           // sudah yang terbaru
+  note.last_opened_at = nowISO();
+  renderRecent();
+  sb.from('notes').update({ last_opened_at: note.last_opened_at }).eq('id', id).then(() => {});
+}
+
+function openFromRecent(id) {
+  // pastikan catatannya terlihat di daftar (hapus filter/pencarian bila perlu)
+  if (!visibleNotes().some((n) => n.id === id)) {
+    activeTopic = 'all';
+    query = '';
+    el.search.value = '';
+  }
+  openNote(id, true);
+}
+
 // ---------- Aksi catatan ----------
-function openNote(id) {
+function openNote(id, record = false) {
   flush();
   activeId = id;
+  if (record && id) {
+    recordOpen(id);
+    // di layar kecil editor ada di bawah daftar, jadi geser ke sana
+    if (window.matchMedia('(max-width:860px)').matches) el.editorBox.scrollIntoView({ block: 'nearest' });
+  }
   renderList();
   renderEditor();
 }
@@ -194,12 +265,12 @@ async function newNote() {
   const topic_id = topics.some((t) => t.id === activeTopic) ? activeTopic : null;
   let note;
   if (user) {
-    const { data, error } = await sb.from('notes').insert({ title: '', content: '', topic_id }).select().single();
+    const { data, error } = await sb.from('notes').insert({ title: '', content: '', topic_id, last_opened_at: nowISO() }).select().single();
     if (error) { showFlash('Gagal membuat catatan. Coba lagi.'); return; }
     note = data;
   } else {
     const t = nowISO();
-    note = { id: String(Date.now()), title: '', content: '', topic_id: null, created_at: t, updated_at: t };
+    note = { id: String(Date.now()), title: '', content: '', topic_id: null, created_at: t, updated_at: t, last_opened_at: null };
   }
   notes.unshift(note);
   if (!user) guestSave();
