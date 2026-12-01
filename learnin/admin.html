@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin – Learnin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="auth-modal.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="index.html" class="brand" aria-label="Learnin – beranda"><img src="assets/logo.png" alt="Learnin Test Prep"></a>
+  <span class="admin-badge">Admin</span>
+  <nav class="topnav" aria-label="Menu"><a href="index.html">Kembali ke situs</a></nav>
+  <div class="auth">
+    <a href="#" class="btn btn-ghost" data-auth="masuk">Masuk</a>
+    <a href="#" class="btn btn-solid" data-auth="daftar">Daftar</a>
+  </div>
+</header>
+
+<main class="admin-main">
+  <section id="gate" class="gate"><p id="gate-msg">Memeriksa akses…</p></section>
+
+  <section id="panel" hidden>
+    <h1 class="page-title">Kelola konten</h1>
+    <div class="tabs" role="tablist" aria-label="Jenis konten">
+      <button type="button" role="tab" data-sec="soal" aria-selected="true">Bank soal</button>
+      <button type="button" role="tab" data-sec="materi" aria-selected="false">Materi</button>
+      <button type="button" role="tab" data-sec="tryout" aria-selected="false">Tryout</button>
+    </div>
+    <div class="bar">
+      <input id="q" type="search" class="search" placeholder="Cari…" aria-label="Cari">
+      <button type="button" id="btn-add" class="btn btn-solid">+ Tambah</button>
+    </div>
+    <p id="count" class="count"></p>
+    <div id="rows" class="rows"></div>
+  </section>
+</main>
+
+<dialog id="dlg" class="admin-dialog" aria-labelledby="dlg-title">
+  <form id="f" novalidate>
+    <h2 id="dlg-title"></h2>
+    <div id="fields"></div>
+    <p id="f-msg" class="auth-msg" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" id="f-cancel" class="btn btn-ghost">Batal</button>
+      <button type="submit" id="f-save" class="btn btn-solid">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js"></script>
+<script src="auth-modal.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
