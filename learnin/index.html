@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learnin – Persiapan UTBK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-soal" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tryout" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2 M9 2h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-materi" viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z M12 6v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-catatan" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-simpan" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Buka menu samping">
+
+<!-- ===== NAVBAR ATAS ===== -->
+<header class="topbar">
+  <label for="menu-toggle" class="burger" aria-hidden="true"><span></span></label>
+  <a href="#" class="brand" aria-label="Learnin – beranda"><img src="assets/logo.png" alt="Learnin Test Prep"></a>
+
+  <nav class="topnav" aria-label="Menu utama">
+    <a href="#">Bank soal</a>
+    <a href="#">Tryout</a>
+    <a href="#">Materi</a>
+  </nav>
+
+  <div class="auth">
+    <a href="#" class="btn btn-ghost">Masuk</a>
+    <a href="#" class="btn btn-solid">Daftar</a>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" aria-label="Menu samping">
+    <nav class="side-main">
+      <a href="#" class="side-link active"><svg><use href="#i-soal"/></svg>Bank soal</a>
+      <a href="#" class="side-link"><svg><use href="#i-tryout"/></svg>Tryout</a>
+      <a href="#" class="side-link"><svg><use href="#i-materi"/></svg>Materi</a>
+      <a href="#" class="side-link"><svg><use href="#i-catatan"/></svg>Catatan</a>
+      <a href="#" class="side-link locked">
+        <svg><use href="#i-simpan"/></svg>Disimpan
+        <svg class="lock" title="Perlu akun"><use href="#i-lock"/></svg>
+      </a>
+    </nav>
+
+    <div class="side-auth">
+      <p>Masuk untuk menyimpan soal, materi, dan catatanmu.</p>
+      <a href="#" class="btn btn-solid block">Daftar</a>
+      <a href="#" class="btn btn-ghost block">Masuk</a>
+    </div>
+  </aside>
+
+  <!-- ===== KONTEN ===== -->
+  <main class="content">
+
+    <section class="hero">
+      <div class="hero-text">
+        <h1>Latihan UTBK yang bikin kamu <span class="dot-i">siap</span>, bukan cemas.</h1>
+        <p>Kerjakan soal per subtes, coba tryout dengan timer, dan baca materi ringkas di satu tempat.</p>
+        <div class="hero-cta">
+          <a href="#" class="btn btn-solid btn-lg">Mulai latihan soal</a>
+          <a href="#" class="btn btn-outline btn-lg">Coba tryout</a>
+        </div>
+      </div>
+
+      <div class="qcard" aria-hidden="true">
+        <div class="qcard-head"><span>Penalaran Matematika</span><span class="timer">00:45</span></div>
+        <p class="q">Jika 2x + 3 = 11, berapakah nilai dari 3x − 1?</p>
+        <ul class="opts">
+          <li><b>A</b> 8</li>
+          <li class="sel"><b>B</b> 11</li>
+          <li><b>C</b> 13</li>
+          <li><b>D</b> 15</li>
+        </ul>
+        <div class="qcard-foot"><span>Soal 4 dari 20</span><span class="bar"><i></i></span></div>
+      </div>
+    </section>
+
+    <section class="block-sec">
+      <h2>Pilih cara belajarmu</h2>
+      <div class="cards three">
+        <a href="#" class="card c-soal">
+          <svg><use href="#i-soal"/></svg>
+          <h3>Bank soal</h3>
+          <p>Ribuan soal dikelompokkan per subtes dan topik, lengkap dengan pembahasan.</p>
+        </a>
+        <a href="#" class="card c-try">
+          <svg><use href="#i-tryout"/></svg>
+          <h3>Tryout</h3>
+          <p>Simulasi UTBK dengan waktu dan jumlah soal seperti aslinya.</p>
+        </a>
+        <a href="#" class="card c-mat">
+          <svg><use href="#i-materi"/></svg>
+          <h3>Materi</h3>
+          <p>Rangkuman konsep singkat yang bisa dibaca sebelum latihan.</p>
+        </a>
+      </div>
+    </section>
+
+    <section class="block-sec">
+      <h2>Subtes yang bisa kamu latih</h2>
+      <div class="subtes">
+        <a href="#">Penalaran Umum</a>
+        <a href="#">Pengetahuan &amp; Pemahaman Umum</a>
+        <a href="#">Pemahaman Bacaan &amp; Menulis</a>
+        <a href="#">Pengetahuan Kuantitatif</a>
+        <a href="#">Literasi Bahasa Indonesia</a>
+        <a href="#">Literasi Bahasa Inggris</a>
+        <a href="#">Penalaran Matematika</a>
+      </div>
+    </section>
+
+    <footer class="foot">© 2026 Learnin Test Prep</footer>
+  </main>
+</div>
+
+</body>
+</html>
