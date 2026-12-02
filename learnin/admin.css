@@ -37,7 +37,7 @@
 .fld.check{display:flex;align-items:center;gap:.6rem}
 .fld .hint{font-weight:400;color:var(--muted);font-size:.82rem}
 .choice{display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem}
-.choice input[type=radio]{width:20px;height:20px;accent-color:var(--blue);flex:none}
+.choice input[type=radio],.choice input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue);flex:none}
 .rich-wrap{border:2px solid var(--line);border-radius:14px;overflow:hidden}
 .rich-bar{display:flex;gap:.3rem;padding:.35rem;background:var(--bg)}
 .rich-bar button{font:inherit;font-weight:800;min-width:34px;height:32px;border:0;border-radius:8px;background:none;cursor:pointer}

@@ -52,52 +52,122 @@
       $('info').textContent = total ? total + ' soal' : 'Belum ada soal untuk pilihan ini.';
     }
 
+    const norm = (t) => String(t).trim().toLowerCase().replace(/\s+/g, ' ');
+    const asNum = (t) => { const x = norm(t).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : null; };
+    const sameText = (input, keys) => { const n = norm(input), x = asNum(input); return keys.some((k) => norm(k) === n || (x !== null && asNum(k) === x)); };
+    const HINT = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' };
+
     function renderQuestion(r) {
+      const type = r.qtype || 'pilihan_ganda';
       const card = el('article', 'qitem');
       const meta = el('div', 'qmeta');
       meta.append(el('span', 'tag', r.subtest));
       if (r.topic) meta.append(el('span', 'tag', r.topic));
       meta.append(el('span', 'tag ' + r.difficulty, r.difficulty));
-      const text = el('p', 'qtext', r.question);
+
+      const picked = new Set();
+      const btns = [];
+      let field = null;
+      let checked = false;
       const box = el('div', 'choices');
       const feedback = el('div', 'feedback');
       feedback.setAttribute('aria-live', 'polite');
-      const btns = [];
 
-      function reset() {
-        btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; });
-        feedback.textContent = '';
+      const explainBox = el('div', 'explain');
+      explainBox.hidden = true;
+      explainBox.append(el('b', '', 'Pembahasan'), document.createTextNode(r.explanation || 'Belum ada pembahasan untuk soal ini.'));
+
+      const btnCheck = el('button', 'btn btn-solid', 'Cek jawaban');
+      const btnExplain = el('button', 'btn btn-outline', 'Tampilkan pembahasan');
+      const btnRedo = el('button', 'btn btn-ghost', 'Ulangi');
+      [btnCheck, btnExplain, btnRedo].forEach((b) => { b.type = 'button'; });
+      btnRedo.hidden = true;
+      btnCheck.disabled = true;
+      const actions = el('div', 'actions-row');
+      actions.append(btnCheck, btnExplain, btnRedo);
+
+      const ready = () => { btnCheck.disabled = checked || (type === 'isian' ? !field.value.trim() : picked.size === 0); };
+
+      if (type === 'isian') {
+        field = el('input', 'fill');
+        field.type = 'text'; field.placeholder = 'Jawabanmu'; field.autocomplete = 'off';
+        field.setAttribute('aria-label', 'Jawabanmu');
+        field.addEventListener('input', ready);
+        field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !btnCheck.disabled) check(); });
+        box.append(field);
+      } else {
+        (r.options || []).forEach((opt, i) => {
+          const b = el('button', 'choice-btn');
+          b.type = 'button';
+          b.setAttribute('aria-pressed', 'false');
+          b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+          b.addEventListener('click', () => {
+            if (checked) return;
+            if (type === 'pilihan_ganda') {
+              picked.clear();
+              btns.forEach((x) => { x.classList.remove('picked'); x.setAttribute('aria-pressed', 'false'); });
+            }
+            if (picked.has(i)) { picked.delete(i); b.classList.remove('picked'); b.setAttribute('aria-pressed', 'false'); }
+            else { picked.add(i); b.classList.add('picked'); b.setAttribute('aria-pressed', 'true'); }
+            ready();
+          });
+          btns.push(b); box.append(b);
+        });
       }
-      function answer(i) {
-        btns.forEach((b, j) => { b.disabled = true; if (j === r.answer) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
+
+      function check() {
+        checked = true;
         feedback.textContent = '';
-        const ok = i === r.answer;
-        feedback.append(el('p', 'verdict ' + (ok ? 'ok' : 'no'), ok ? 'Benar!' : 'Belum tepat. Jawaban yang benar: ' + LETTERS[r.answer]));
-        if (r.explanation) {
-          const ex = el('div', 'explain');
-          ex.append(el('b', '', 'Pembahasan'), document.createTextNode(r.explanation));
-          feedback.append(ex);
+        let ok, correctText;
+        if (type === 'isian') {
+          const keys = r.answer_keys || [];
+          ok = sameText(field.value, keys);
+          correctText = keys.join(' atau ');
+          field.disabled = true;
+          field.classList.add(ok ? 'right' : 'wrong');
+        } else {
+          const want = new Set(type === 'pilihan_ganda' ? [r.answer] : (r.answer_keys || []));
+          ok = picked.size === want.size && [...picked].every((i) => want.has(i));
+          correctText = [...want].sort().map((i) => LETTERS[i]).join(', ');
+          btns.forEach((b, i) => {
+            b.disabled = true;
+            b.classList.remove('picked');
+            const right = want.has(i), mine = picked.has(i);
+            if (right && (mine || type === 'pilihan_ganda')) b.classList.add('right');
+            else if (right) b.classList.add('missed');
+            else if (mine) b.classList.add('wrong');
+          });
         }
-        const redo = el('button', 'btn btn-ghost redo', 'Ulangi soal');
-        redo.type = 'button';
-        redo.addEventListener('click', reset);
-        feedback.append(redo);
+        feedback.append(el('p', 'verdict ' + (ok ? 'ok' : 'no'), ok ? 'Benar!' : 'Belum tepat.'));
+        if (!ok) feedback.append(el('p', '', 'Jawaban yang benar: ' + correctText));
+        btnCheck.disabled = true;
+        btnRedo.hidden = false;
       }
 
-      (r.options || []).forEach((opt, i) => {
-        const b = el('button', 'choice-btn');
-        b.type = 'button';
-        b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
-        b.addEventListener('click', () => answer(i));
-        btns.push(b); box.append(b);
+      function redo() {
+        checked = false;
+        picked.clear();
+        btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; b.setAttribute('aria-pressed', 'false'); });
+        if (field) { field.disabled = false; field.value = ''; field.className = 'fill'; }
+        feedback.textContent = '';
+        btnRedo.hidden = true;
+        ready();
+      }
+
+      btnCheck.addEventListener('click', check);
+      btnRedo.addEventListener('click', redo);
+      btnExplain.addEventListener('click', () => {
+        explainBox.hidden = !explainBox.hidden;
+        btnExplain.textContent = explainBox.hidden ? 'Tampilkan pembahasan' : 'Sembunyikan pembahasan';
       });
-      card.append(meta, text);
+
+      card.append(meta, el('p', 'qtext', r.question));
       if (r.image_url && r.image_url.startsWith(IMG_PREFIX)) {
         const img = el('img', 'qimg');
         img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';
         card.append(img);
       }
-      card.append(box, feedback);
+      card.append(el('p', 'type-hint', HINT[type]), box, actions, feedback, explainBox);
       $('list').append(card);
     }
 

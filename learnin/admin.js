@@ -12,6 +12,8 @@
   const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
   const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
+  const QTYPE = { pilihan_ganda: 'pilihan ganda', pg_kompleks: 'PG kompleks', isian: 'isian singkat' };
+
   // ===== Unggah gambar & video =====
   const IMG_BUCKET = 'content-images';
   const VIDEO_BUCKET = 'materi-video';
@@ -50,12 +52,13 @@
     soal: {
       table: 'questions', noun: 'soal',
       title: (r) => plain(r.question).slice(0, 110) || '(soal kosong)',
-      meta: (r) => [r.subtest, r.topic, r.difficulty].filter(Boolean).join(', '),
-      defaults: { difficulty: 'sedang', published: false },
+      meta: (r) => [r.subtest, r.topic, r.difficulty, QTYPE[r.qtype] || 'pilihan ganda'].filter(Boolean).join(', '),
+      defaults: { difficulty: 'sedang', published: false, qtype: 'pilihan_ganda' },
       fields: [
         { k: 'subtest', l: 'Subtes', t: 'select', opts: SUBTES, req: 1 },
         { k: 'topic', l: 'Topik / subbab', t: 'text' },
         { k: 'difficulty', l: 'Tingkat kesulitan', t: 'select', opts: ['mudah', 'sedang', 'sulit'] },
+        { k: 'qtype', l: 'Tipe soal', t: 'select', opts: [['pilihan_ganda', 'Pilihan ganda'], ['pg_kompleks', 'Pilihan ganda kompleks (bisa lebih dari satu jawaban benar)'], ['isian', 'Isian singkat']] },
         { k: 'question', l: 'Soal', t: 'textarea', rows: 5, req: 1 },
         { k: 'image_url', l: 'Gambar untuk soal (opsional)', t: 'image' },
         { k: 'choices', l: 'Pilihan jawaban', t: 'choices' },
@@ -188,6 +191,46 @@
   }
 
   // ===== Formulir =====
+  // Isi bagian jawaban sesuai tipe soal (dipanggil saat formulir dibuka dan saat tipe diganti)
+  function fillChoices(fs, type, data) {
+    const old = [...fs.querySelectorAll('.choice-text')].map((i) => i.value);
+    fs.textContent = '';
+    const lg = document.createElement('legend');
+    lg.textContent = type === 'isian' ? 'Jawaban yang benar' : 'Pilihan jawaban';
+    fs.append(lg);
+    const hint = document.createElement('span');
+    hint.className = 'hint';
+    const same = !!data && data.qtype === type;
+
+    if (type === 'isian') {
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.id = 'f-isian'; inp.placeholder = 'Contoh: 12; 12,0';
+      inp.value = same && Array.isArray(data.answer_keys) ? data.answer_keys.join('; ') : '';
+      inp.setAttribute('aria-label', 'Jawaban yang benar');
+      hint.textContent = 'Pisahkan dengan titik koma (;) jika ada beberapa penulisan yang dianggap benar. Huruf besar/kecil dan koma/titik desimal tidak dibedakan.';
+      fs.append(inp, hint);
+      return;
+    }
+
+    const multi = type === 'pg_kompleks';
+    const keys = same ? (multi ? (data.answer_keys || []) : [data.answer]) : [];
+    const texts = old.length ? old : ((data && data.options) || []);
+    LETTERS.forEach((L, i) => {
+      const c = document.createElement('div'); c.className = 'choice';
+      const mk = document.createElement('input');
+      mk.type = multi ? 'checkbox' : 'radio'; mk.name = 'answer'; mk.value = i;
+      mk.checked = keys.includes(i);
+      mk.setAttribute('aria-label', 'Jawaban benar adalah ' + L);
+      const tx = document.createElement('input');
+      tx.type = 'text'; tx.className = 'choice-text'; tx.placeholder = 'Pilihan ' + L;
+      tx.value = texts[i] || '';
+      tx.setAttribute('aria-label', 'Pilihan ' + L);
+      c.append(mk, tx); fs.append(c);
+    });
+    hint.textContent = multi ? 'Isi kelima pilihan, lalu centang SEMUA jawaban yang benar.' : 'Isi kelima pilihan, lalu tandai lingkaran di samping jawaban yang benar.';
+    fs.append(hint);
+  }
+
   function buildField(f, row) {
     const w = document.createElement('div');
     w.className = 'fld';
@@ -195,23 +238,8 @@
 
     if (f.t === 'choices') {
       const fs = document.createElement('fieldset');
-      fs.className = 'fld';
-      const lg = document.createElement('legend'); lg.textContent = f.l;
-      fs.append(lg);
-      LETTERS.forEach((L, i) => {
-        const c = document.createElement('div'); c.className = 'choice';
-        const rd = document.createElement('input');
-        rd.type = 'radio'; rd.name = 'answer'; rd.value = i; rd.checked = !!row && row.answer === i;
-        rd.setAttribute('aria-label', 'Jawaban benar adalah ' + L);
-        const tx = document.createElement('input');
-        tx.type = 'text'; tx.className = 'choice-text'; tx.placeholder = 'Pilihan ' + L;
-        tx.value = (row && row.options && row.options[i]) || '';
-        tx.setAttribute('aria-label', 'Pilihan ' + L);
-        c.append(rd, tx); fs.append(c);
-      });
-      const hint = document.createElement('span'); hint.className = 'hint';
-      hint.textContent = 'Isi kelima pilihan, lalu tandai lingkaran di samping jawaban yang benar.';
-      fs.append(hint);
+      fs.className = 'fld'; fs.id = 'f-choices';
+      fillChoices(fs, (row && row.qtype) || 'pilihan_ganda', row);
       return fs;
     }
 
@@ -315,7 +343,7 @@
     if (f.t === 'select') {
       inp = document.createElement('select');
       if (f.req) inp.add(new Option('Pilih…', ''));
-      f.opts.forEach((o) => inp.add(new Option(o, o)));
+      f.opts.forEach((o) => inp.add(Array.isArray(o) ? new Option(o[1], o[0]) : new Option(o, o)));
       inp.value = v || (SEC[current].defaults[f.k] || '');
     } else if (f.t === 'textarea') {
       inp = document.createElement('textarea'); inp.rows = f.rows || 3; inp.value = v || '';
@@ -326,6 +354,7 @@
       inp.value = f.t === 'datetime' ? toLocalInput(v) : (v ?? SEC[current].defaults[f.k] ?? '');
     }
     inp.id = 'f-' + f.k;
+    if (f.k === 'qtype') inp.addEventListener('change', () => fillChoices($('f-choices'), inp.value, editing));
     w.append(inp);
     return w;
   }
@@ -347,11 +376,21 @@
     const out = {};
     for (const f of sec.fields) {
       if (f.t === 'choices') {
+        const type = $('f-qtype').value;
+        out.qtype = type;
+        if (type === 'isian') {
+          const keys = $('f-isian').value.split(';').map((x) => x.trim()).filter(Boolean);
+          if (!keys.length) return { err: 'Isi jawaban yang benar.' };
+          out.options = []; out.answer = null; out.answer_keys = keys;
+          continue;
+        }
         const opts = [...$('fields').querySelectorAll('.choice-text')].map((i) => i.value.trim());
-        const sel = $('fields').querySelector('input[name="answer"]:checked');
         if (opts.some((o) => !o)) return { err: 'Kelima pilihan jawaban harus diisi.' };
-        if (!sel) return { err: 'Tandai jawaban yang benar.' };
-        out.options = opts; out.answer = Number(sel.value);
+        const picked = [...$('fields').querySelectorAll('input[name="answer"]:checked')].map((i) => Number(i.value));
+        if (!picked.length) return { err: type === 'pg_kompleks' ? 'Centang minimal satu jawaban yang benar.' : 'Tandai jawaban yang benar.' };
+        out.options = opts;
+        if (type === 'pg_kompleks') { out.answer = null; out.answer_keys = picked; }
+        else { out.answer = picked[0]; out.answer_keys = null; }
         continue;
       }
       const el = $('f-' + f.k);
