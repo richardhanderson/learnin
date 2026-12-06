@@ -52,8 +52,8 @@
     soal: {
       table: 'questions', noun: 'soal',
       title: (r) => plain(r.question).slice(0, 110) || '(soal kosong)',
-      meta: (r) => [r.subtest, r.topic, r.difficulty, QTYPE[r.qtype] || 'pilihan ganda'].filter(Boolean).join(', '),
-      defaults: { difficulty: 'sedang', published: false, qtype: 'pilihan_ganda' },
+      meta: (r) => [r.subtest, r.topic, r.difficulty, QTYPE[r.qtype] || 'pilihan ganda', r.bank === false ? 'khusus tryout' : ''].filter(Boolean).join(', '),
+      defaults: { difficulty: 'sedang', published: false, qtype: 'pilihan_ganda', bank: true },
       fields: [
         { k: 'subtest', l: 'Subtes', t: 'select', opts: SUBTES, req: 1 },
         { k: 'topic', l: 'Topik / subbab', t: 'text' },
@@ -63,6 +63,7 @@
         { k: 'image_url', l: 'Gambar untuk soal (opsional)', t: 'image' },
         { k: 'choices', l: 'Pilihan jawaban', t: 'choices' },
         { k: 'explanation', l: 'Pembahasan', t: 'textarea', rows: 4 },
+        { k: 'bank', l: 'Tampilkan di Bank soal (hilangkan centang untuk soal khusus tryout)', t: 'checkbox' },
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
       ]
     },
@@ -84,15 +85,15 @@
     tryout: {
       table: 'tryouts', noun: 'tryout',
       title: (r) => r.title,
-      meta: (r) => fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', ' + r.duration_minutes + ' menit, ' + (r.access === 'berbayar' ? 'berbayar' : 'gratis'),
-      defaults: { duration_minutes: 90, published: false, access: 'gratis' },
+      meta: (r) => 'Dibuka ' + fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', mode ' + r.mode + ', ' + (r.access === 'berbayar' ? 'berbayar' : 'gratis'),
+      defaults: { published: false, access: 'gratis', mode: 'langsung' },
       fields: [
         { k: 'title', l: 'Nama tryout', t: 'text', req: 1 },
         { k: 'access', l: 'Akses', t: 'select', opts: ['gratis', 'berbayar'] },
         { k: 'description', l: 'Deskripsi', t: 'textarea', rows: 3 },
-        { k: 'starts_at', l: 'Mulai (waktu perangkatmu)', t: 'datetime', req: 1 },
-        { k: 'ends_at', l: 'Selesai', t: 'datetime', req: 1 },
-        { k: 'duration_minutes', l: 'Durasi pengerjaan (menit)', t: 'number', req: 1 },
+        { k: 'mode', l: 'Cara berpindah subtes', t: 'select', opts: [['langsung', 'Langsung lanjut, tanpa jeda (seperti UTBK asli)'], ['jeda', 'Ada jeda antar subtes (atur di tiap subtes)'], ['fleksibel', 'Fleksibel: tiap subtes punya tombol Mulai sendiri, bebas urutan']] },
+        { k: 'starts_at', l: 'Mulai bisa dikerjakan (waktu perangkatmu)', t: 'datetime', req: 1 },
+        { k: 'ends_at', l: 'Ditutup pada', t: 'datetime', req: 1 },
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
       ]
     }
@@ -165,6 +166,7 @@
         mini('Ubah', () => openForm(r)),
         mini('Hapus', () => remove(r), true)
       );
+      if (current === 'tryout') acts.prepend(mini('Susun soal', () => openBuilder(r)));
       row.append(main, badge, acts);
       $('rows').append(row);
     });
@@ -406,7 +408,6 @@
     }
     if (current === 'tryout') {
       if (new Date(out.ends_at) <= new Date(out.starts_at)) return { err: 'Waktu selesai harus setelah waktu mulai.' };
-      if (out.duration_minutes < 1) return { err: 'Durasi minimal 1 menit.' };
     }
     return { out };
   }
@@ -435,6 +436,146 @@
     const d = new DOMParser().parseFromString(html || '', 'text/html');
     cleanNode(d.body);
     return d.body.innerHTML;
+  }
+
+  // ===== Susun tryout: subtes dan soalnya =====
+  const MODE_HELP = {
+    langsung: 'Mode langsung: subtes berjalan berurutan tanpa jeda, seperti UTBK asli.',
+    jeda: 'Mode jeda: setelah tiap subtes ada waktu istirahat, atur lamanya di kolom "Jeda setelah subtes".',
+    fleksibel: 'Mode fleksibel: tiap subtes punya tombol Mulai sendiri dan boleh dikerjakan kapan saja, bebas urutan.'
+  };
+  let bTryout = null, openPicker = null;
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const labeled = (text, input) => { const l = mk('label', 'b-lab'); l.append(mk('span', '', text), input); return l; };
+  const numInput = (v, min) => { const i = document.createElement('input'); i.type = 'number'; i.min = min; i.value = v; return i; };
+
+  async function openBuilder(t) {
+    bTryout = t; openPicker = null;
+    $('builder-title').textContent = 'Susun: ' + t.title;
+    $('builder-mode').textContent = MODE_HELP[t.mode] || '';
+    $('builder').showModal();
+    await renderBuilder();
+  }
+
+  async function renderBuilder() {
+    const box = $('builder-body');
+    const sr = await sb.from('tryout_sections').select('*').eq('tryout_id', bTryout.id).order('position');
+    if (sr.error) { box.textContent = 'Gagal memuat: ' + sr.error.message; return; }
+    const secs = sr.data;
+    const byTq = {};
+    if (secs.length) {
+      const qr = await sb.from('tryout_questions').select('section_id, position, questions(id, question, qtype, bank)')
+        .in('section_id', secs.map((s) => s.id)).order('position');
+      if (qr.error) { box.textContent = 'Gagal memuat soal: ' + qr.error.message; return; }
+      qr.data.forEach((r) => { (byTq[r.section_id] = byTq[r.section_id] || []).push(r); });
+    }
+    box.textContent = '';
+    if (!secs.length) box.append(mk('p', 'hint', 'Belum ada subtes. Klik "+ Tambah subtes".'));
+    secs.forEach((s) => box.append(sectionCard(s, byTq[s.id] || [])));
+  }
+
+  function sectionCard(s, rows) {
+    const card = mk('section', 'b-sec');
+    const title = document.createElement('input');
+    title.type = 'text'; title.value = s.title; title.setAttribute('list', 'subtes-list');
+    const dur = numInput(s.duration_minutes, 1);
+    const brk = numInput(s.break_seconds, 0);
+    const head = mk('div', 'b-head');
+    head.append(labeled('Nama subtes', title), labeled('Durasi (menit)', dur), labeled('Jeda setelah subtes (detik)', brk));
+
+    const save = mini('Simpan subtes', async () => {
+      const name = title.value.trim();
+      if (!name || Number(dur.value) < 1) { alert('Nama subtes dan durasi wajib diisi.'); return; }
+      const { error } = await sb.from('tryout_sections')
+        .update({ title: name, duration_minutes: Number(dur.value), break_seconds: Math.max(0, Number(brk.value) || 0) }).eq('id', s.id);
+      if (error) { alert('Gagal: ' + error.message); return; }
+      save.textContent = 'Tersimpan';
+      setTimeout(() => { save.textContent = 'Simpan subtes'; }, 1500);
+    });
+    const del = mini('Hapus subtes', async () => {
+      if (!confirm('Hapus subtes "' + s.title + '" beserta daftar soalnya? (Soalnya sendiri tidak terhapus.)')) return;
+      const { error } = await sb.from('tryout_sections').delete().eq('id', s.id);
+      if (error) { alert('Gagal: ' + error.message); return; }
+      renderBuilder();
+    }, true);
+    const add = mini(openPicker === s.id ? 'Tutup pencarian soal' : '+ Tambah soal', () => {
+      openPicker = openPicker === s.id ? null : s.id;
+      renderBuilder();
+    });
+    const acts = mk('div', 'row-actions');
+    acts.append(save, add, del);
+
+    const list = mk('ol', 'b-qs');
+    rows.forEach((r) => {
+      const q = r.questions;
+      const li = mk('li');
+      li.append(mk('span', '', plain(q.question).slice(0, 90) || '(soal kosong)'));
+      li.append(mk('span', 'badge off', QTYPE[q.qtype] || 'pilihan ganda'));
+      if (q.bank === false) li.append(mk('span', 'badge on', 'khusus tryout'));
+      li.append(mini('Keluarkan', async () => {
+        const { error } = await sb.from('tryout_questions').delete().eq('section_id', s.id).eq('question_id', q.id);
+        if (error) { alert('Gagal: ' + error.message); return; }
+        renderBuilder();
+      }, true));
+      list.append(li);
+    });
+
+    card.append(head, mk('p', 'hint', rows.length + ' soal'), list, acts);
+    if (openPicker === s.id) card.append(buildPicker(s, rows));
+    return card;
+  }
+
+  function buildPicker(s, rows) {
+    const p = mk('div', 'b-pick');
+    const q = document.createElement('input');
+    q.type = 'search'; q.className = 'search'; q.placeholder = 'Cari soal…'; q.setAttribute('aria-label', 'Cari soal');
+    const f = document.createElement('select');
+    f.add(new Option('Semua subtes', ''));
+    SUBTES.forEach((x) => f.add(new Option(x, x)));
+    if (SUBTES.includes(s.title)) f.value = s.title;
+    const list = mk('div', 'b-results');
+    const have = new Set(rows.map((r) => r.questions.id));
+    let pos = rows.length ? Math.max(...rows.map((r) => r.position)) : 0;
+
+    async function search() {
+      list.textContent = 'Memuat…';
+      let req = sb.from('questions').select('id, question, qtype, subtest, bank').order('created_at', { ascending: false }).limit(30);
+      if (f.value) req = req.eq('subtest', f.value);
+      const term = q.value.replace(/[,()%_*\\]/g, ' ').trim();
+      if (term) req = req.ilike('question', '%' + term + '%');
+      const { data, error } = await req;
+      list.textContent = '';
+      if (error) { list.textContent = 'Gagal: ' + error.message; return; }
+      if (!data.length) list.append(mk('p', 'hint', 'Tidak ada soal yang cocok. Buat soalnya dulu di tab Bank soal.'));
+      data.forEach((x) => {
+        const row = mk('div', 'b-result');
+        row.append(mk('span', '', plain(x.question).slice(0, 90) || '(soal kosong)'),
+          mk('span', 'badge off', x.subtest), mk('span', 'badge ' + (x.bank ? 'off' : 'on'), x.bank ? 'bank soal' : 'khusus tryout'));
+        const b = mini(have.has(x.id) ? 'Sudah ada' : 'Tambah', async () => {
+          b.disabled = true;
+          const { error: err } = await sb.from('tryout_questions').insert({ section_id: s.id, question_id: x.id, position: ++pos });
+          if (err) { alert('Gagal: ' + err.message); b.disabled = false; return; }
+          renderBuilder();
+        });
+        b.disabled = have.has(x.id);
+        row.append(b);
+        list.append(row);
+      });
+    }
+    let t;
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 300); });
+    f.addEventListener('change', search);
+    p.append(mk('p', 'hint', 'Soal dari Bank soal otomatis ikut terlihat siswa di Bank soal beserta kunci jawabannya. Untuk tryout berbayar, buat soal baru dengan opsi "Tampilkan di Bank soal" dimatikan.'), q, f, list);
+    search();
+    return p;
+  }
+
+  async function addSection() {
+    const { data } = await sb.from('tryout_sections').select('position').eq('tryout_id', bTryout.id).order('position', { ascending: false }).limit(1);
+    const next = data && data.length ? data[0].position + 1 : 1;
+    const { error } = await sb.from('tryout_sections').insert({ tryout_id: bTryout.id, position: next, title: 'Subtes ' + next, duration_minutes: 30, break_seconds: 0 });
+    if (error) { alert('Gagal: ' + error.message); return; }
+    renderBuilder();
   }
 
   // ===== Event =====
@@ -467,6 +608,8 @@
   });
   $('f-cancel').addEventListener('click', () => $('dlg').close());
   $('btn-add').addEventListener('click', () => openForm(null));
+  $('b-add-sec').addEventListener('click', addSection);
+  $('builder-close').addEventListener('click', () => { $('builder').close(); });
   $('q').addEventListener('input', renderRows);
   document.querySelectorAll('.tabs [data-sec]').forEach((b) => b.addEventListener('click', () => {
     current = b.dataset.sec;

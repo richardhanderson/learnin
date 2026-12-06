@@ -52,3 +52,22 @@
 .upload-preview[hidden],.fld button[hidden]{display:none}
 .fld input[type=file]{font-weight:400}
 .rich-edit img{max-width:100%;height:auto;border-radius:10px;margin:.4rem 0}
+
+/* Susun tryout */
+.builder{padding:1.6rem;overflow-y:auto;max-height:calc(100vh - 2rem)}
+.b-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.4rem}
+.b-top h2{font-size:1.4rem;font-weight:900;color:var(--navy)}
+.hint{font-size:.85rem;color:var(--muted);margin:.2rem 0 .8rem}
+.b-sec{border:2px solid var(--line);border-radius:18px;padding:1rem;margin:.8rem 0}
+.b-head{display:grid;grid-template-columns:2fr 1fr 1fr;gap:.6rem}
+.b-lab{display:grid;gap:.2rem;font-weight:700;font-size:.85rem}
+.b-lab input{font:inherit;font-weight:400;padding:.5rem .7rem;border:2px solid var(--line);border-radius:12px;width:100%}
+.b-qs{padding-left:1.4rem;display:grid;gap:.4rem;margin-bottom:.8rem}
+.b-qs li span{margin-right:.5rem}
+.b-qs li .mini{margin-left:.3rem}
+.b-pick{margin-top:.8rem;padding:.8rem;background:var(--bg);border-radius:14px;display:grid;gap:.6rem}
+.b-pick select{font:inherit;padding:.5rem .8rem;border:2px solid var(--line);border-radius:12px}
+.b-results{display:grid;gap:.4rem;max-height:260px;overflow-y:auto}
+.b-result{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;background:var(--white);border-radius:12px;padding:.5rem .7rem}
+.b-result span:first-child{flex:1;min-width:200px}
+@media (max-width:640px){.b-head{grid-template-columns:1fr}}

@@ -54,6 +54,16 @@
   </form>
 </dialog>
 
+<datalist id="subtes-list"><option value="Penalaran Umum"><option value="Pengetahuan &amp; Pemahaman Umum"><option value="Pemahaman Bacaan &amp; Menulis"><option value="Pengetahuan Kuantitatif"><option value="Literasi Bahasa Indonesia"><option value="Literasi Bahasa Inggris"><option value="Penalaran Matematika"></datalist>
+<dialog id="builder" class="admin-dialog" aria-labelledby="builder-title">
+  <div class="builder">
+    <div class="b-top"><h2 id="builder-title"></h2><button type="button" id="builder-close" class="btn btn-ghost">Tutup</button></div>
+    <p id="builder-mode" class="hint"></p>
+    <div id="builder-body"></div>
+    <button type="button" id="b-add-sec" class="btn btn-solid">+ Tambah subtes</button>
+  </div>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
