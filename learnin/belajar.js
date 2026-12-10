@@ -373,9 +373,42 @@
     });
   }
 
+  // ===================== PAKET DAN HARGA =====================
+  function initPaket() {
+    const rupiah = (n) => 'Rp' + Number(n).toLocaleString('id-ID');
+    const date = (iso) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    (async () => {
+      const { data, error } = await sb.from('products').select('*, seasons(name, ends_at)')
+        .eq('published', true).order('sort_order').order('price_idr');
+      if (error) { $('info').textContent = 'Gagal memuat paket. Coba muat ulang halaman.'; return; }
+      $('info').textContent = data.length ? '' : 'Paket akan segera tersedia.';
+      data.forEach((p) => {
+        const season = Array.isArray(p.seasons) ? p.seasons[0] : p.seasons;
+        const card = el('article', 'pcard');
+        card.append(el('h2', '', p.name), el('p', 'price', rupiah(p.price_idr)));
+        if (p.description) card.append(el('p', 'pdesc', p.description));
+        const list = el('ul', 'pitems');
+        if (p.grant_tokens > 0 && season) list.append(el('li', '', p.grant_tokens + ' token tryout untuk musim ' + season.name + ' (berlaku sampai ' + date(season.ends_at) + ')'));
+        if (p.grant_video) list.append(el('li', '', p.video_until ? 'Akses materi video sampai ' + date(p.video_until) : 'Akses materi video selama ' + p.video_days + ' hari'));
+        card.append(list);
+        const buy = el('button', 'btn btn-solid btn-lg', 'Beli');
+        buy.type = 'button';
+        buy.dataset.locked = 'pembelian paket';     // tamu: muncul ajakan masuk
+        buy.addEventListener('click', () => {
+          if (!document.body.classList.contains('is-auth')) return;
+          if (window.startCheckout) window.startCheckout(p.id);
+          else alert('Pembayaran online sedang disiapkan dan akan segera dibuka.');
+        });
+        card.append(buy);
+        $('plist').append(card);
+      });
+    })();
+  }
+
   // ===================== MULAI =====================
   if (page === 'tryout') { initTryout(); return; }
   if (!window.sb) { $('info').textContent = 'Supabase belum diatur. Isi dulu supabase-client.js.'; return; }
   if (page === 'soal') initSoal();
   if (page === 'materi') initMateri();
+  if (page === 'paket') initPaket();
 })();

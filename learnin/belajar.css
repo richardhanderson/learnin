@@ -106,3 +106,13 @@
 .exam-foot{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
 .exam-foot .btn:last-child{margin-left:auto}
 @media (max-width:860px){.exam-main{grid-template-columns:1fr}.exam-nav{order:-1}.exam-bar{top:var(--top)}}
+
+/* Paket dan token */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem;max-width:960px}
+.pcard{display:flex;flex-direction:column;gap:.5rem;background:var(--white);border:1px solid var(--line);border-radius:22px;padding:1.4rem}
+.pcard h2{font-size:1.25rem;font-weight:900;color:var(--navy)}
+.price{font-size:1.8rem;font-weight:900}
+.pdesc{color:var(--muted)}
+.pitems{padding-left:1.2rem;display:grid;gap:.3rem;margin:.3rem 0 1rem;flex:1}
+.bal{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;max-width:820px;margin-bottom:1rem;padding:.7rem 1rem;background:#EAF0FF;border-radius:16px;font-weight:700;font-size:.92rem}
+.bal .btn{padding:.35rem .9rem}

@@ -12,6 +12,12 @@
   const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
   const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
+  const rupiah = (n) => 'Rp' + Number(n).toLocaleString('id-ID');
+  let SEASON_OPTS = [];
+  async function loadSeasons() {
+    const { data } = await sb.from('seasons').select('id, name').order('ends_at');
+    SEASON_OPTS = (data || []).map((s) => [s.id, s.name]);
+  }
   const QTYPE = { pilihan_ganda: 'pilihan ganda', pg_kompleks: 'PG kompleks', isian: 'isian singkat' };
 
   // ===== Unggah gambar & video =====
@@ -85,16 +91,47 @@
     tryout: {
       table: 'tryouts', noun: 'tryout',
       title: (r) => r.title,
-      meta: (r) => 'Dibuka ' + fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', mode ' + r.mode + ', ' + (r.access === 'berbayar' ? 'berbayar' : 'gratis'),
-      defaults: { published: false, access: 'gratis', mode: 'langsung' },
+      meta: (r) => 'Dibuka ' + fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', mode ' + r.mode + ', ' + (r.access === 'berbayar' ? 'berbayar, ' + r.token_cost + ' token' : 'gratis'),
+      defaults: { published: false, access: 'gratis', mode: 'langsung', token_cost: 1 },
       fields: [
         { k: 'title', l: 'Nama tryout', t: 'text', req: 1 },
         { k: 'access', l: 'Akses', t: 'select', opts: ['gratis', 'berbayar'] },
+        { k: 'season_id', l: 'Musim (token yang berlaku untuk tryout ini)', t: 'select', opts: () => SEASON_OPTS, optional: 1, nullable: 1 },
+        { k: 'token_cost', l: 'Jumlah token yang dipakai (jika berbayar)', t: 'number' },
         { k: 'description', l: 'Deskripsi', t: 'textarea', rows: 3 },
         { k: 'mode', l: 'Cara berpindah subtes', t: 'select', opts: [['langsung', 'Langsung lanjut, tanpa jeda (seperti UTBK asli)'], ['jeda', 'Ada jeda antar subtes (atur di tiap subtes)'], ['fleksibel', 'Fleksibel: tiap subtes punya tombol Mulai sendiri, bebas urutan']] },
         { k: 'starts_at', l: 'Mulai bisa dikerjakan (waktu perangkatmu)', t: 'datetime', req: 1 },
         { k: 'ends_at', l: 'Ditutup pada', t: 'datetime', req: 1 },
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
+      ]
+    },
+    produk: {
+      table: 'products', noun: 'produk',
+      title: (r) => r.name + ' (' + rupiah(r.price_idr) + ')',
+      meta: (r) => [r.grant_tokens > 0 ? r.grant_tokens + ' token' : '', r.grant_video ? (r.video_until ? 'video sampai ' + fmtDate(r.video_until) : 'video ' + r.video_days + ' hari') : ''].filter(Boolean).join(', ') || 'tanpa isi',
+      defaults: { grant_tokens: 0, grant_video: false, sort_order: 0, published: false },
+      fields: [
+        { k: 'name', l: 'Nama paket', t: 'text', req: 1 },
+        { k: 'description', l: 'Deskripsi (tampil di halaman Paket)', t: 'textarea', rows: 3 },
+        { k: 'price_idr', l: 'Harga (Rupiah)', t: 'number', req: 1 },
+        { k: 'grant_tokens', l: 'Jumlah token yang didapat', t: 'number' },
+        { k: 'season_id', l: 'Musim token', t: 'select', opts: () => SEASON_OPTS, optional: 1, nullable: 1 },
+        { k: 'grant_video', l: 'Termasuk akses materi video', t: 'checkbox' },
+        { k: 'video_days', l: 'Lama akses video (hari)', t: 'number' },
+        { k: 'video_until', l: 'ATAU akses video sampai tanggal (mengalahkan lama hari)', t: 'datetime' },
+        { k: 'sort_order', l: 'Urutan tampil (kecil = lebih atas)', t: 'number' },
+        { k: 'published', l: 'Tampilkan di halaman Paket', t: 'checkbox' }
+      ]
+    },
+    musim: {
+      table: 'seasons', noun: 'musim',
+      title: (r) => r.name,
+      meta: (r) => 'Token berlaku sampai ' + fmtDate(r.ends_at),
+      defaults: { published: true },
+      fields: [
+        { k: 'name', l: 'Nama musim (mis. 2027)', t: 'text', req: 1 },
+        { k: 'ends_at', l: 'Token berlaku sampai (mis. setelah seleksi mandiri selesai)', t: 'datetime', req: 1 },
+        { k: 'published', l: 'Aktif', t: 'checkbox' }
       ]
     }
   };
@@ -122,6 +159,7 @@
     if (error || !data || data.role !== 'admin') { gate('Akun ini tidak punya akses admin.'); return; }
     $('gate').hidden = true;
     $('panel').hidden = false;
+    await loadSeasons();
     load();
   }
 
@@ -167,6 +205,12 @@
         mini('Hapus', () => remove(r), true)
       );
       if (current === 'tryout') acts.prepend(mini('Susun soal', () => openBuilder(r)));
+      if (current === 'produk') acts.prepend(mini('Berikan ke pengguna', async () => {
+        const email = prompt('Email akun pengguna yang akan diberi "' + r.name + '":');
+        if (!email) return;
+        const { error } = await sb.rpc('admin_grant_product', { p_email: email.trim(), p_product: r.id });
+        alert(error ? 'Gagal: ' + error.message : 'Berhasil. Isi paket sudah masuk ke akun itu.');
+      }));
       row.append(main, badge, acts);
       $('rows').append(row);
     });
@@ -344,8 +388,10 @@
     let inp;
     if (f.t === 'select') {
       inp = document.createElement('select');
+      const list = typeof f.opts === 'function' ? f.opts() : f.opts;
       if (f.req) inp.add(new Option('Pilih…', ''));
-      f.opts.forEach((o) => inp.add(Array.isArray(o) ? new Option(o[1], o[0]) : new Option(o, o)));
+      if (f.optional) inp.add(new Option('— tidak ada —', ''));
+      list.forEach((o) => inp.add(Array.isArray(o) ? new Option(o[1], o[0]) : new Option(o, o)));
       inp.value = v || (SEC[current].defaults[f.k] || '');
     } else if (f.t === 'textarea') {
       inp = document.createElement('textarea'); inp.rows = f.rows || 3; inp.value = v || '';
@@ -403,11 +449,23 @@
       else if (f.t === 'datetime') val = el.value ? new Date(el.value).toISOString() : null;
       else if (f.t === 'number') val = el.value === '' ? null : Number(el.value);
       else val = el.value.trim();
+      if (f.nullable && val === '') val = null;
       if (f.req && (val === '' || val === null)) return { err: 'Kolom "' + f.l + '" wajib diisi.' };
       out[f.k] = val;
     }
     if (current === 'tryout') {
       if (new Date(out.ends_at) <= new Date(out.starts_at)) return { err: 'Waktu selesai harus setelah waktu mulai.' };
+    }
+    if (current === 'tryout' && out.access === 'berbayar' && (!out.season_id || !(out.token_cost >= 1))) {
+      return { err: 'Tryout berbayar harus punya musim dan jumlah token minimal 1.' };
+    }
+    if (current === 'produk') {
+      out.grant_tokens = out.grant_tokens || 0;
+      out.sort_order = out.sort_order || 0;
+      if (out.grant_tokens > 0 && !out.season_id) return { err: 'Pilih musim untuk token yang diberikan.' };
+      if (out.grant_video && !out.video_until && !(out.video_days >= 1)) return { err: 'Isi lama akses video (hari) atau tanggal berakhirnya.' };
+      if (!out.grant_video) { out.video_days = null; out.video_until = null; }
+      if (out.grant_tokens === 0 && !out.grant_video) return { err: 'Paket harus memberi token atau akses video.' };
     }
     return { out };
   }
@@ -604,6 +662,7 @@
     $('f-save').disabled = false;
     if (error) { formError('Gagal menyimpan: ' + error.message); return; }
     $('dlg').close();
+    if (current === 'musim') await loadSeasons();
     load();
   });
   $('f-cancel').addEventListener('click', () => $('dlg').close());

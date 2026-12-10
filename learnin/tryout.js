@@ -68,8 +68,23 @@
     return card;
   }
 
+  async function balanceBar() {
+    try {
+      const b = await rpc('get_my_balance');
+      const bar = el('div', 'bal');
+      const parts = (b.tokens || []).map((x) => 'Token ' + x.name + ': ' + x.balance + ' (berlaku sampai ' + fmtDate(x.ends_at) + ')');
+      if (b.video_until) parts.push('Akses video sampai ' + fmtDate(b.video_until));
+      bar.append(el('span', '', parts.length ? parts.join('   |   ') : 'Kamu belum punya token atau akses video.'));
+      const l = el('a', 'btn btn-ghost', 'Lihat paket'); l.href = 'paket.html';
+      bar.append(l);
+      return bar;
+    } catch (e) { return null; }
+  }
+
   // ---------- Daftar ----------
   async function renderCatalog() {
+    const bar = await balanceBar();
+    if (bar) view.append(bar);
     const { data, error } = await sb.from('tryouts').select('*').eq('published', true).order('starts_at');
     if (error) throw error;
     if (!data.length) { view.append(el('p', 'info', 'Belum ada tryout yang dijadwalkan. Pantau terus ya!')); return; }
@@ -79,6 +94,8 @@
   }
 
   async function renderMine() {
+    const bar = await balanceBar();
+    if (bar) view.append(bar);
     const [tr, at, en] = await Promise.all([
       sb.from('tryouts').select('*').eq('published', true).order('starts_at'),
       sb.from('tryout_attempts').select('tryout_id, status, correct, total'),
@@ -130,18 +147,29 @@
     });
     if (secs && secs.length) view.append(list);
 
-    let blocked = '';
+    let blocked = '', cost = 0, needPaket = false;
     const [cls] = windowState(t);
     if (cls === 'soon') blocked = 'Tryout ini belum dibuka.';
     else if (cls === 'done') blocked = 'Tryout ini sudah ditutup.';
     else if (t.access === 'berbayar') {
       const { data: ent } = await sb.from('entitlements').select('id').eq('item_type', 'tryout').eq('item_id', t.id).maybeSingle();
-      if (!ent) blocked = 'Tryout ini berbayar. Pembelian akan segera tersedia.';
+      if (!ent) {
+        cost = t.token_cost;
+        let have = 0;
+        try {
+          const b = await rpc('get_my_balance');
+          const m = (b.tokens || []).find((x) => x.season_id === t.season_id);
+          have = m ? m.balance : 0;
+        } catch (e) { /* abaikan */ }
+        info.append(el('p', 'extra', 'Tryout ini memakai ' + cost + ' token. Token kamu untuk musim ini: ' + have + '.'));
+        if (have < cost) { blocked = 'Token belum cukup untuk memulai tryout ini.'; needPaket = true; }
+      }
     }
     const start = el('button', 'btn btn-solid btn-lg', 'Mulai tryout');
     start.type = 'button';
     start.disabled = !!blocked;
     start.addEventListener('click', async () => {
+      if (cost && !confirm('Memulai tryout ini akan memakai ' + cost + ' token. Lanjutkan?')) return;
       start.disabled = true;
       try {
         const attemptId = await rpc('start_tryout', { p_tryout: t.id });
@@ -150,6 +178,7 @@
     });
     view.append(start);
     if (blocked) view.append(el('p', 'note', blocked));
+    if (needPaket) { const l = el('a', 'btn btn-outline', 'Lihat paket token'); l.href = 'paket.html'; view.append(l); }
   }
 
   // ---------- Status pengerjaan ----------
