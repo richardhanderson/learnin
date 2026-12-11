@@ -12,6 +12,16 @@
     jeda: 'Ada waktu istirahat di antara subtes.',
     fleksibel: 'Tiap subtes punya tombol Mulai sendiri. Boleh dikerjakan kapan saja, bebas urutan.'
   };
+  const TIMER_WARN = {
+    langsung: 'Pewaktu akan langsung berjalan dan tidak bisa dihentikan sampai waktu subtes habis atau kamu mengumpulkannya. Subtes berikutnya langsung dimulai setelahnya.',
+    jeda: 'Begitu sebuah subtes dimulai, pewaktunya berjalan dan tidak bisa dihentikan sampai waktu habis atau kamu mengumpulkannya. Menutup halaman tidak menghentikan waktu.',
+    fleksibel: 'Pewaktu sebuah subtes berjalan setelah subtes itu dimulai. Kamu bisa menekan "Simpan dan keluar" untuk menjeda waktu dan melanjutkannya kapan saja.'
+  };
+  const TYPE_LABEL = { pilihan_ganda: 'Pilihan ganda', pg_kompleks: 'Pilihan ganda kompleks', isian: 'Isian singkat' };
+  const setExam = (on) => {
+    document.body.classList.toggle('exam-mode', on);
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
   let user = null, lastUid, timers = [];
 
   const fmtDate = (iso) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -127,6 +137,7 @@
   }
 
   async function showIntro(t) {
+    setExam(false);
     view.textContent = '';
     view.append(backBtn('← Semua tryout', toList));
     const card = el('div', 'tcard intro');
@@ -137,6 +148,9 @@
     info.append(el('p', '', 'Bisa dikerjakan ' + fmtDate(t.starts_at) + ' sampai ' + fmtDate(t.ends_at)));
     card.append(info);
     view.append(card);
+    const warn = el('div', 'warn');
+    warn.append(el('strong', '', 'Perhatian tentang pewaktu'), el('p', '', TIMER_WARN[t.mode]));
+    view.append(warn);
 
     const { data: secs } = await sb.from('tryout_sections').select('*').eq('tryout_id', t.id).order('position');
     const list = el('ul', 'sec-list');
@@ -169,7 +183,10 @@
     start.type = 'button';
     start.disabled = !!blocked;
     start.addEventListener('click', async () => {
-      if (cost && !confirm('Memulai tryout ini akan memakai ' + cost + ' token. Lanjutkan?')) return;
+      const lines = [];
+      if (t.mode === 'langsung') lines.push(TIMER_WARN.langsung);
+      if (cost) lines.push('Tryout ini akan memakai ' + cost + ' token.');
+      if (lines.length && !confirm(lines.join('\n\n') + '\n\nLanjutkan?')) return;
       start.disabled = true;
       try {
         const attemptId = await rpc('start_tryout', { p_tryout: t.id });
@@ -184,6 +201,7 @@
   // ---------- Status pengerjaan ----------
   async function showState(t, attemptId) {
     clearTimers();
+    setExam(false);
     const st = await rpc('get_attempt_state', { p_attempt: attemptId });
     const offset = Date.parse(st.server_now) - Date.now();
     const now = () => Date.now() + offset;
@@ -201,6 +219,9 @@
       view.append(sum);
     } else {
       view.append(el('p', 'info', MODE_TEXT[st.mode]));
+      const warn = el('div', 'warn');
+      warn.append(el('strong', '', 'Perhatian tentang pewaktu'), el('p', '', TIMER_WARN[st.mode]));
+      view.append(warn);
     }
 
     const waits = [];
@@ -221,7 +242,11 @@
         info.append(el('p', 'extra', 'Tidak dikerjakan'));
       } else if (s.started_at) {
         const left = el('span', 'extra');
-        every(() => { left.textContent = 'Sisa waktu ' + clock((Date.parse(s.deadline) - now()) / 1000); }, 500);
+        if (s.paused) left.textContent = 'Dijeda, sisa waktu ' + clock(s.remaining_seconds);
+        else {
+          const upd = () => { left.textContent = 'Sisa waktu ' + clock((Date.parse(s.deadline) - now()) / 1000); };
+          upd(); every(upd, 500);
+        }
         const go = el('button', 'btn btn-solid', 'Lanjutkan');
         go.type = 'button';
         go.addEventListener('click', () => enterExam(t, attemptId, s, st.mode).catch((e) => alert(msg(e))));
@@ -230,6 +255,7 @@
         const go = el('button', 'btn btn-solid', 'Mulai');
         go.type = 'button';
         const begin = async () => {
+          if (!confirm(TIMER_WARN[st.mode] + '\n\nMulai subtes "' + s.title + '" sekarang?')) return;
           go.disabled = true;
           try {
             await rpc('start_section', { p_attempt: attemptId, p_section: s.id });
@@ -275,6 +301,7 @@
   async function enterExam(t, attemptId, sec, mode) {
     clearTimers();
     const data = await rpc('get_section', { p_attempt: attemptId, p_section: sec.id });
+    setExam(true);
     const offset = Date.parse(data.server_now) - Date.now();
     const deadline = Date.parse(data.deadline);
     const qs = data.questions;
@@ -288,7 +315,19 @@
     const bar = el('div', 'exam-bar');
     const timer = el('span', 'exam-timer');
     const saveState = el('span', 'save-state', '');
-    bar.append(el('strong', '', sec.title), timer, saveState);
+    const fs = el('button', 'btn btn-ghost bar-btn', 'Layar penuh');
+    fs.type = 'button';
+    fs.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    });
+    bar.append(el('strong', '', sec.title), timer, saveState, fs);
+    if (mode === 'fleksibel') {
+      const out = el('button', 'btn btn-outline bar-btn', 'Simpan dan keluar');
+      out.type = 'button';
+      out.addEventListener('click', saveExit);
+      bar.append(out);
+    }
     const main = el('div', 'exam-main');
     const qBox = el('div', 'exam-q');
     const nav = el('div', 'exam-nav');
@@ -394,6 +433,21 @@
       return showState(t, attemptId);
     }
 
+    async function saveExit() {
+      if (done) return;
+      done = true; clearTimers();
+      saveState.textContent = 'Menyimpan…';
+      try {
+        await flush();
+        if (dirty.size) throw new Error('Jawaban belum tersimpan. Periksa koneksimu lalu coba lagi.');
+        await rpc('pause_section', { p_attempt: attemptId, p_section: sec.id });
+      } catch (e) {
+        alert(msg(e));
+        return enterExam(t, attemptId, sec, mode);
+      }
+      return showState(t, attemptId);
+    }
+
     prev.addEventListener('click', () => { idx = Math.max(0, idx - 1); draw(); });
     next.addEventListener('click', () => { idx = Math.min(qs.length - 1, idx + 1); draw(); });
     submit.addEventListener('click', () => finish(false));
@@ -412,33 +466,91 @@
   async function showReview(t, attemptId, sec) {
     const rows = await rpc('get_review', { p_attempt: attemptId, p_section: sec.id });
     clearTimers();
+    setExam(false);
     view.textContent = '';
-    view.append(backBtn('← Kembali', () => showState(t, attemptId)), el('h2', 'state-title', 'Pembahasan: ' + sec.title));
+    view.append(backBtn('← Kembali', () => showState(t, attemptId)));
+    const answered = (q) => q.yours !== null && q.yours !== undefined;
+    const bar = el('div', 'exam-bar review-bar');
+    bar.append(el('strong', '', 'Pembahasan: ' + sec.title),
+      el('span', 'exam-timer', 'Benar ' + rows.filter((q) => q.ok).length + ' dari ' + rows.length));
+    const main = el('div', 'exam-main');
+    const qBox = el('div', 'exam-q');
+    const nav = el('div', 'exam-nav review');
+    main.append(qBox, nav);
+    const foot = el('div', 'exam-foot');
+    const prev = el('button', 'btn btn-ghost', 'Sebelumnya');
+    const next = el('button', 'btn btn-ghost', 'Berikutnya');
+    [prev, next].forEach((b) => { b.type = 'button'; });
+    foot.append(prev, next);
+    view.append(bar, main, foot);
+    let idx = 0;
+
     const fmtAns = (q, v) => {
       if (v === null || v === undefined) return 'Tidak dijawab';
       if (q.qtype === 'isian') return String(v);
       return (v || []).map((i) => LETTERS[i] + '. ' + (q.options[i] || '')).join('; ') || 'Tidak dijawab';
     };
-    rows.forEach((q, i) => {
-      const card = el('article', 'qitem');
-      card.append(el('p', 'exam-no', 'Soal ' + (i + 1) + (q.ok ? ', benar' : ', belum tepat')), el('p', 'qtext', q.question));
+
+    function drawNav() {
+      nav.textContent = '';
+      rows.forEach((q, i) => {
+        const state = answered(q) ? (q.ok ? ' ok' : ' bad') : '';
+        const b = el('button', 'nav-n' + state + (i === idx ? ' cur' : ''), String(i + 1));
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Soal ' + (i + 1) + (answered(q) ? (q.ok ? ', benar' : ', salah') : ', tidak dijawab'));
+        b.addEventListener('click', () => { idx = i; draw(); });
+        nav.append(b);
+      });
+    }
+
+    function draw() {
+      const q = rows[idx];
+      qBox.textContent = '';
+      const meta = el('div', 'qmeta');
+      meta.append(el('span', 'tag', TYPE_LABEL[q.qtype] || 'Pilihan ganda'));
+      if (q.topic) meta.append(el('span', 'tag', q.topic));
+      if (q.subtopic) meta.append(el('span', 'tag', q.subtopic));
+      qBox.append(meta, el('p', 'exam-no', 'Soal ' + (idx + 1) + ' dari ' + rows.length), el('p', 'qtext', q.question));
       if (q.image_url && q.image_url.startsWith(IMG_PREFIX)) {
-        const img = el('img', 'qimg'); img.src = q.image_url; img.alt = 'Gambar soal'; card.append(img);
+        const img = el('img', 'qimg'); img.src = q.image_url; img.alt = 'Gambar soal'; qBox.append(img);
       }
-      const correctIdx = q.qtype === 'pilihan_ganda' ? [q.answer] : q.answer_keys;
-      const correct = q.qtype === 'isian' ? (q.answer_keys || []).join(' atau ') : fmtAns(q, correctIdx);
-      card.append(el('p', 'verdict ' + (q.ok ? 'ok' : 'no'), 'Jawabanmu: ' + fmtAns(q, q.yours)));
-      if (!q.ok) card.append(el('p', '', 'Jawaban yang benar: ' + correct));
+      const box = el('div', 'choices');
+      if (q.qtype === 'isian') {
+        box.append(el('p', '', 'Jawabanmu: ' + fmtAns(q, q.yours)), el('p', '', 'Jawaban yang benar: ' + (q.answer_keys || []).join(' atau ')));
+      } else {
+        const mine = new Set(Array.isArray(q.yours) ? q.yours : []);
+        const want = new Set(q.qtype === 'pilihan_ganda' ? [q.answer] : (q.answer_keys || []));
+        (q.options || []).forEach((opt, i) => {
+          const b = el('button', 'choice-btn');
+          b.type = 'button'; b.disabled = true;
+          b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+          if (want.has(i) && (mine.has(i) || q.qtype === 'pilihan_ganda')) b.classList.add('right');
+          else if (want.has(i)) b.classList.add('missed');
+          else if (mine.has(i)) b.classList.add('wrong');
+          box.append(b);
+        });
+      }
+      qBox.append(box);
+      const verdict = !answered(q) ? ['', 'Tidak dijawab.'] : q.ok ? ['ok', 'Jawabanmu benar.'] : ['no', 'Jawabanmu belum tepat.'];
+      qBox.append(el('p', 'verdict ' + verdict[0], verdict[1]));
       const ex = el('div', 'explain');
       ex.append(el('b', '', 'Pembahasan'), document.createTextNode(q.explanation || 'Belum ada pembahasan untuk soal ini.'));
-      card.append(ex);
-      view.append(card);
-    });
+      qBox.append(ex);
+      prev.disabled = idx === 0;
+      next.disabled = idx === rows.length - 1;
+      drawNav();
+    }
+
+    prev.addEventListener('click', () => { idx = Math.max(0, idx - 1); draw(); });
+    next.addEventListener('click', () => { idx = Math.min(rows.length - 1, idx + 1); draw(); });
+    if (rows.length) draw();
+    else qBox.append(el('p', 'info', 'Subtes ini tidak punya soal.'));
   }
 
   // ---------- Jalur halaman ----------
   async function route() {
     clearTimers();
+    setExam(false);
     view.textContent = '';
     if (!user) { view.append(gateCard()); return; }
     const id = page === 'tryout' ? decodeURIComponent(location.hash.slice(1)) : '';

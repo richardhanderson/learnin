@@ -160,6 +160,8 @@
         btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; b.setAttribute('aria-pressed', 'false'); });
         if (field) { field.disabled = false; field.value = ''; field.className = 'fill'; }
         feedback.textContent = '';
+        explainBox.hidden = true;
+        btnExplain.textContent = 'Tampilkan pembahasan';
         btnRedo.hidden = true;
         ready();
       }

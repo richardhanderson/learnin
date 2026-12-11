@@ -459,7 +459,7 @@
       if (new Date(out.ends_at) <= new Date(out.starts_at)) return { err: 'Waktu selesai harus setelah waktu mulai.' };
     }
     if (current === 'tryout' && out.access === 'berbayar' && (!out.season_id || !(out.token_cost >= 1))) {
-      return { err: 'Tryout berbayar harus punya musim dan jumlah token minimal 1.' };
+      return { err: 'Tryout berbayar harus punya musim dan jumlah token minimal 1. Kalau belum ada musim, buat dulu di tab Musim.' };
     }
     if (current === 'soal' && !(out.difficulty >= 1 && out.difficulty <= 10)) return { err: 'Tingkat kesulitan harus 1 sampai 10.' };
     if (current === 'produk') {
@@ -506,6 +506,7 @@
     fleksibel: 'Mode fleksibel: tiap subtes punya tombol Mulai sendiri dan boleh dikerjakan kapan saja, bebas urutan.'
   };
   let bTryout = null, openPicker = null;
+  const pendingSaves = new Set();
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const labeled = (text, input) => { const l = mk('label', 'b-lab'); l.append(mk('span', '', text), input); return l; };
   const numInput = (v, min) => { const i = document.createElement('input'); i.type = 'number'; i.min = min; i.value = v; return i; };
@@ -519,6 +520,7 @@
   }
 
   async function renderBuilder() {
+    await Promise.all([...pendingSaves]);          // pastikan perubahan nama/durasi sudah tersimpan
     const box = $('builder-body');
     const sr = await sb.from('tryout_sections').select('*').eq('tryout_id', bTryout.id).order('position');
     if (sr.error) { box.textContent = 'Gagal memuat: ' + sr.error.message; return; }
@@ -544,15 +546,24 @@
     const head = mk('div', 'b-head');
     head.append(labeled('Nama subtes', title), labeled('Durasi (menit)', dur), labeled('Jeda setelah subtes (detik)', brk));
 
-    const save = mini('Simpan subtes', async () => {
+    // tersimpan otomatis begitu isian diubah
+    const persist = () => {
       const name = title.value.trim();
-      if (!name || Number(dur.value) < 1) { alert('Nama subtes dan durasi wajib diisi.'); return; }
-      const { error } = await sb.from('tryout_sections')
-        .update({ title: name, duration_minutes: Number(dur.value), break_seconds: Math.max(0, Number(brk.value) || 0) }).eq('id', s.id);
-      if (error) { alert('Gagal: ' + error.message); return; }
-      save.textContent = 'Tersimpan';
-      setTimeout(() => { save.textContent = 'Simpan subtes'; }, 1500);
-    });
+      if (!name || Number(dur.value) < 1) {            // isian tidak valid: kembalikan
+        title.value = s.title; dur.value = s.duration_minutes; return;
+      }
+      const row = { title: name, duration_minutes: Number(dur.value), break_seconds: Math.max(0, Number(brk.value) || 0) };
+      const p = sb.from('tryout_sections').update(row).eq('id', s.id).then(({ error }) => {
+        if (error) { alert('Gagal menyimpan subtes: ' + error.message); return; }
+        Object.assign(s, row);
+        note.textContent = 'Tersimpan';
+        setTimeout(() => { note.textContent = ''; }, 1500);
+      });
+      pendingSaves.add(p);
+      p.finally(() => pendingSaves.delete(p));
+    };
+    [title, dur, brk].forEach((i) => i.addEventListener('change', persist));
+    const note = mk('span', 'hint', '');
     const del = mini('Hapus subtes', async () => {
       if (!confirm('Hapus subtes "' + s.title + '" beserta daftar soalnya? (Soalnya sendiri tidak terhapus.)')) return;
       const { error } = await sb.from('tryout_sections').delete().eq('id', s.id);
@@ -564,7 +575,7 @@
       renderBuilder();
     });
     const acts = mk('div', 'row-actions');
-    acts.append(save, add, del);
+    acts.append(add, del, note);
 
     const list = mk('ol', 'b-qs');
     rows.forEach((r) => {
