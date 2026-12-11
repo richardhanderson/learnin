@@ -41,7 +41,7 @@
       let req = sb.from('questions').select('*', { count: 'exact' }).eq('published', true)
         .order('created_at', { ascending: true }).range(loaded, loaded + PAGE - 1);
       if (subtes !== 'all') req = req.eq('subtest', subtes);
-      if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%');
+      if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%,subtopic.ilike.%' + term + '%');
       const { data, error, count } = await req;
       if (my !== token) return;
       if (error) { $('info').textContent = 'Gagal memuat soal. Coba muat ulang halaman.'; return; }
@@ -63,7 +63,17 @@
       const meta = el('div', 'qmeta');
       meta.append(el('span', 'tag', r.subtest));
       if (r.topic) meta.append(el('span', 'tag', r.topic));
-      meta.append(el('span', 'tag ' + r.difficulty, r.difficulty));
+      if (r.subtopic) meta.append(el('span', 'tag', r.subtopic));
+
+      // tingkat kesulitan: 10 kotak, yang terisi makin merah bila makin sulit
+      const level = Math.min(10, Math.max(1, Number(r.difficulty) || 5));
+      const diff = el('div', 'diff');
+      diff.setAttribute('role', 'img');
+      diff.setAttribute('aria-label', 'Tingkat kesulitan ' + level + ' dari 10');
+      const boxes = el('span', 'diff-boxes');
+      boxes.style.setProperty('--c', 'hsl(' + Math.round(120 - (level - 1) * 120 / 9) + ' 70% 45%)');
+      for (let i = 1; i <= 10; i++) boxes.append(el('i', i <= level ? 'on' : ''));
+      diff.append(el('span', '', 'Kesulitan'), boxes, el('span', '', level + '/10'));
 
       const picked = new Set();
       const btns = [];
@@ -161,7 +171,7 @@
         btnExplain.textContent = explainBox.hidden ? 'Tampilkan pembahasan' : 'Sembunyikan pembahasan';
       });
 
-      card.append(meta, el('p', 'qtext', r.question));
+      card.append(meta, diff, el('p', 'qtext', r.question));
       if (r.image_url && r.image_url.startsWith(IMG_PREFIX)) {
         const img = el('img', 'qimg');
         img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';

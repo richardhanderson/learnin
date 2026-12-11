@@ -37,6 +37,7 @@
     </div>
     <div class="admin-bar">
       <input id="q" type="search" class="search" placeholder="Cari…" aria-label="Cari">
+      <button type="button" id="btn-import" class="btn btn-ghost" hidden>Impor CSV</button>
       <button type="button" id="btn-add" class="btn btn-solid">+ Tambah</button>
     </div>
     <p id="count" class="count"></p>
@@ -56,6 +57,19 @@
   </form>
 </dialog>
 
+<dialog id="imp" class="admin-dialog" aria-labelledby="imp-title">
+  <div class="builder">
+    <div class="b-top"><h2 id="imp-title">Impor soal dari CSV</h2><button type="button" id="imp-close" class="btn btn-ghost">Tutup</button></div>
+    <p class="hint">Di Excel: Simpan sebagai &rarr; <strong>CSV UTF-8</strong>. Baris pertama berisi nama kolom: subtest, topik, subtopik, tingkat_kesulitan, tipe_soal, soal, a, b, c, d, e, jawaban_benar, pembahasan. Pemisah koma atau titik koma sama-sama bisa.</p>
+    <p><button type="button" id="imp-template" class="mini">Unduh template CSV</button></p>
+    <div class="fld"><label for="imp-file">File CSV</label><input type="file" id="imp-file" accept=".csv,text/csv,text/plain"></div>
+    <div class="fld check"><input type="checkbox" id="imp-bank" checked><label for="imp-bank">Tampilkan di Bank soal (matikan untuk soal khusus tryout)</label></div>
+    <div class="fld check"><input type="checkbox" id="imp-pub"><label for="imp-pub">Langsung diterbitkan</label></div>
+    <div id="imp-report" class="imp-report" role="status" aria-live="polite"></div>
+    <div class="actions"><button type="button" id="imp-go" class="btn btn-solid" disabled>Impor</button></div>
+  </div>
+</dialog>
+
 <datalist id="subtes-list"><option value="Penalaran Umum"><option value="Pengetahuan &amp; Pemahaman Umum"><option value="Pemahaman Bacaan &amp; Menulis"><option value="Pengetahuan Kuantitatif"><option value="Literasi Bahasa Indonesia"><option value="Literasi Bahasa Inggris"><option value="Penalaran Matematika"></datalist>
 <dialog id="builder" class="admin-dialog" aria-labelledby="builder-title">
   <div class="builder">
@@ -69,6 +83,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
+<script src="csv-import.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

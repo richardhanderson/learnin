@@ -58,12 +58,13 @@
     soal: {
       table: 'questions', noun: 'soal',
       title: (r) => plain(r.question).slice(0, 110) || '(soal kosong)',
-      meta: (r) => [r.subtest, r.topic, r.difficulty, QTYPE[r.qtype] || 'pilihan ganda', r.bank === false ? 'khusus tryout' : ''].filter(Boolean).join(', '),
-      defaults: { difficulty: 'sedang', published: false, qtype: 'pilihan_ganda', bank: true },
+      meta: (r) => [r.subtest, r.topic, r.subtopic, 'tingkat ' + r.difficulty + '/10', QTYPE[r.qtype] || 'pilihan ganda', r.bank === false ? 'khusus tryout' : ''].filter(Boolean).join(', '),
+      defaults: { difficulty: 5, published: false, qtype: 'pilihan_ganda', bank: true },
       fields: [
         { k: 'subtest', l: 'Subtes', t: 'select', opts: SUBTES, req: 1 },
-        { k: 'topic', l: 'Topik / subbab', t: 'text' },
-        { k: 'difficulty', l: 'Tingkat kesulitan', t: 'select', opts: ['mudah', 'sedang', 'sulit'] },
+        { k: 'topic', l: 'Topik', t: 'text' },
+        { k: 'subtopic', l: 'Subtopik', t: 'text' },
+        { k: 'difficulty', l: 'Tingkat kesulitan (1 = sangat mudah, 10 = sangat sulit)', t: 'number', max: 10 },
         { k: 'qtype', l: 'Tipe soal', t: 'select', opts: [['pilihan_ganda', 'Pilihan ganda'], ['pg_kompleks', 'Pilihan ganda kompleks (bisa lebih dari satu jawaban benar)'], ['isian', 'Isian singkat']] },
         { k: 'question', l: 'Soal', t: 'textarea', rows: 5, req: 1 },
         { k: 'image_url', l: 'Gambar untuk soal (opsional)', t: 'image' },
@@ -166,6 +167,7 @@
   // ===== Daftar =====
   async function load() {
     const sec = SEC[current];
+    $('btn-import').hidden = current !== 'soal';
     $('count').textContent = 'Memuat…';
     $('rows').textContent = '';
     const { data, error } = await sb.from(sec.table).select(current === 'materi' ? '*, material_contents(content, video_path)' : '*').order('created_at', { ascending: false });
@@ -398,7 +400,7 @@
     } else {
       inp = document.createElement('input');
       inp.type = f.t === 'datetime' ? 'datetime-local' : f.t === 'number' ? 'number' : 'text';
-      if (f.t === 'number') inp.min = 1;
+      if (f.t === 'number') { inp.min = 1; if (f.max) inp.max = f.max; }
       inp.value = f.t === 'datetime' ? toLocalInput(v) : (v ?? SEC[current].defaults[f.k] ?? '');
     }
     inp.id = 'f-' + f.k;
@@ -459,6 +461,7 @@
     if (current === 'tryout' && out.access === 'berbayar' && (!out.season_id || !(out.token_cost >= 1))) {
       return { err: 'Tryout berbayar harus punya musim dan jumlah token minimal 1.' };
     }
+    if (current === 'soal' && !(out.difficulty >= 1 && out.difficulty <= 10)) return { err: 'Tingkat kesulitan harus 1 sampai 10.' };
     if (current === 'produk') {
       out.grant_tokens = out.grant_tokens || 0;
       out.sort_order = out.sort_order || 0;
@@ -636,6 +639,78 @@
     renderBuilder();
   }
 
+  // ===== Impor soal dari CSV =====
+  let impRows = [];
+
+  function impReport(html) { $('imp-report').textContent = ''; $('imp-report').append(html); }
+
+  async function existingQuestionKeys() {
+    const keys = new Set();
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('questions').select('question').range(from, from + 999);
+      if (error) throw error;
+      data.forEach((r) => keys.add(CsvImport.dedupKey(r.question)));
+      if (data.length < 1000) break;
+    }
+    return keys;
+  }
+
+  async function readImportFile(file) {
+    impRows = [];
+    $('imp-go').disabled = true;
+    if (!file) { impReport(mk('p', 'hint', '')); return; }
+    impReport(mk('p', 'hint', 'Memeriksa file…'));
+    try {
+      const built = CsvImport.build(CsvImport.parseCSV(await file.text()));
+      if (built.error) { impReport(mk('p', 'auth-msg', built.error)); return; }
+      const have = await existingQuestionKeys();
+      const seen = new Set();
+      const dupes = [];
+      built.valid.forEach((v) => {
+        if (have.has(v.key) || seen.has(v.key)) dupes.push(v.line);
+        else { seen.add(v.key); impRows.push(v); }
+      });
+      const box = mk('div');
+      box.append(mk('p', '', impRows.length + ' soal siap diimpor, ' + built.errors.length + ' baris bermasalah, ' + dupes.length + ' duplikat dilewati.'));
+      if (dupes.length) box.append(mk('p', 'hint', 'Duplikat (soal yang sama sudah ada) di baris: ' + dupes.slice(0, 30).join(', ') + (dupes.length > 30 ? ', ...' : '')));
+      if (built.errors.length) {
+        const ul = mk('ul', 'imp-errors');
+        built.errors.slice(0, 40).forEach((e) => ul.append(mk('li', '', 'Baris ' + e.line + ': ' + e.message)));
+        if (built.errors.length > 40) ul.append(mk('li', '', '... dan ' + (built.errors.length - 40) + ' baris lain.'));
+        box.append(mk('p', 'auth-msg', 'Baris bermasalah tidak akan diimpor. Perbaiki di Excel lalu impor ulang.'), ul);
+      }
+      impReport(box);
+      $('imp-go').disabled = impRows.length === 0;
+      $('imp-go').textContent = 'Impor ' + impRows.length + ' soal';
+    } catch (e) {
+      impReport(mk('p', 'auth-msg', 'Gagal membaca file: ' + (e.message || 'coba lagi')));
+    }
+  }
+
+  async function runImport() {
+    if (!impRows.length) return;
+    $('imp-go').disabled = true;
+    const bank = $('imp-bank').checked, published = $('imp-pub').checked;
+    const payload = impRows.map((v) => ({ ...v.row, bank, published }));
+    let done = 0;
+    for (let i = 0; i < payload.length; i += 100) {
+      const batch = payload.slice(i, i + 100);
+      impReport(mk('p', 'hint', 'Mengimpor ' + Math.min(i + 100, payload.length) + ' dari ' + payload.length + '…'));
+      const { error } = await sb.from('questions').insert(batch);
+      if (error) {
+        impReport(mk('p', 'auth-msg', done + ' soal berhasil masuk, lalu gagal pada soal ke-' + (i + 1) + ' dan seterusnya: ' + error.message + '. Jangan impor ulang seluruh file; cukup impor lagi, soal yang sudah masuk akan dilewati sebagai duplikat.'));
+        load();
+        return;
+      }
+      done += batch.length;
+    }
+    impRows = [];
+    $('imp-file').value = '';
+    $('imp-go').textContent = 'Impor';
+    impReport(mk('p', 'auth-msg ok', done + ' soal berhasil diimpor' + (published ? ' dan sudah diterbitkan.' : ' sebagai draf. Terbitkan satu per satu atau ubah lewat Table Editor.')));
+    load();
+  }
+
   // ===== Event =====
   $('f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -667,6 +742,15 @@
   });
   $('f-cancel').addEventListener('click', () => $('dlg').close());
   $('btn-add').addEventListener('click', () => openForm(null));
+  $('btn-import').addEventListener('click', () => { impRows = []; $('imp-file').value = ''; $('imp-go').disabled = true; $('imp-go').textContent = 'Impor'; impReport(mk('p', 'hint', '')); $('imp').showModal(); });
+  $('imp-close').addEventListener('click', () => $('imp').close());
+  $('imp-file').addEventListener('change', () => readImportFile($('imp-file').files[0]));
+  $('imp-go').addEventListener('click', runImport);
+  $('imp-template').addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([CsvImport.templateCSV()], { type: 'text/csv;charset=utf-8' }));
+    const l = document.createElement('a'); l.href = url; l.download = 'template-soal-learnin.csv'; l.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   $('b-add-sec').addEventListener('click', addSection);
   $('builder-close').addEventListener('click', () => { $('builder').close(); });
   $('q').addEventListener('input', renderRows);
