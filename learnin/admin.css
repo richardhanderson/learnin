@@ -77,3 +77,6 @@
 .auth-msg{font-size:.9rem;font-weight:700;color:#C0261D;background:#FDECEA;border-radius:12px;padding:.6rem .8rem}
 .auth-msg.ok{color:#0B6B3A;background:#E3F7EC}
 [hidden]{display:none!important}
+
+.imp-det summary{cursor:pointer;font-weight:700;color:var(--navy)}
+.imp-list{padding-left:1.2rem;font-size:.85rem;color:var(--muted);display:grid;gap:.2rem;max-height:220px;overflow-y:auto;margin-top:.4rem}

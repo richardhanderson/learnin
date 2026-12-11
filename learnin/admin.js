@@ -672,6 +672,14 @@
       });
       const box = mk('div');
       box.append(mk('p', '', impRows.length + ' soal siap diimpor, ' + built.errors.length + ' baris bermasalah, ' + dupes.length + ' duplikat dilewati.'));
+      if (impRows.length) {
+        const det = mk('details', 'imp-det');
+        det.append(mk('summary', '', 'Lihat daftar soal yang akan diimpor'));
+        const ul = mk('ul', 'imp-list');
+        impRows.forEach((v) => ul.append(mk('li', '', 'Baris ' + v.line + ' (' + v.row.subtest + '): ' + v.row.question.replace(/\s+/g, ' ').slice(0, 70))));
+        det.append(ul);
+        box.append(det);
+      }
       if (dupes.length) box.append(mk('p', 'hint', 'Duplikat (soal yang sama sudah ada) di baris: ' + dupes.slice(0, 30).join(', ') + (dupes.length > 30 ? ', ...' : '')));
       if (built.errors.length) {
         const ul = mk('ul', 'imp-errors');
