@@ -1,5 +1,5 @@
 // Halaman Tryout dan Tryout saya.
-// Semua aturan (waktu, urutan subtes, penilaian) dijalankan di server lewat fungsi database.
+// Semua aturan (waktu, urutan subtes, penilaian, kapan pembahasan terbuka) dijalankan di server.
 (function () {
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -9,21 +9,25 @@
   const page = document.body.dataset.page;          // 'tryout' atau 'tryout-saya'
   const MODE_TEXT = {
     langsung: 'Subtes berjalan berurutan tanpa jeda, seperti UTBK asli.',
-    jeda: 'Ada waktu istirahat di antara subtes.',
+    jeda: 'Subtes berjalan berurutan seperti UTBK asli, dengan waktu istirahat di antara subtes.',
     fleksibel: 'Tiap subtes punya tombol Mulai sendiri. Boleh dikerjakan kapan saja, bebas urutan.'
   };
   const TIMER_WARN = {
     langsung: 'Pewaktu akan langsung berjalan dan tidak bisa dihentikan sampai waktu subtes habis atau kamu mengumpulkannya. Subtes berikutnya langsung dimulai setelahnya.',
-    jeda: 'Begitu sebuah subtes dimulai, pewaktunya berjalan dan tidak bisa dihentikan sampai waktu habis atau kamu mengumpulkannya. Menutup halaman tidak menghentikan waktu.',
+    jeda: 'Pewaktu subtes pertama langsung berjalan dan tidak bisa dihentikan sampai waktu habis atau kamu mengumpulkannya. Di antara subtes ada waktu istirahat; kamu boleh melanjutkan lebih cepat.',
     fleksibel: 'Pewaktu sebuah subtes berjalan setelah subtes itu dimulai. Kamu bisa menekan "Simpan dan keluar" untuk menjeda waktu dan melanjutkannya kapan saja.'
   };
   const TYPE_LABEL = { pilihan_ganda: 'Pilihan ganda', pg_kompleks: 'Pilihan ganda kompleks', isian: 'Isian singkat' };
+  const GROUPS = [['open', 'Sedang berlangsung'], ['soon', 'Akan datang'], ['done', 'Sudah berakhir']];
+
+  let user = null, lastUid, timers = [], cleanups = [];
+  let examActive = false, examHash = '', examMode = '', skipNext = false;
+
   const setExam = (on) => {
     document.body.classList.toggle('exam-mode', on);
+    examActive = on;
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   };
-  let user = null, lastUid, timers = [];
-
   const fmtDate = (iso) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const clock = (sec) => {
     sec = Math.max(0, Math.floor(sec));
@@ -31,7 +35,10 @@
     const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
     return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
   };
-  const clearTimers = () => { timers.forEach(clearInterval); timers = []; };
+  const clearTimers = () => {
+    timers.forEach(clearInterval); timers = [];
+    cleanups.forEach((fn) => fn()); cleanups = [];
+  };
   const every = (fn, ms) => { timers.push(setInterval(fn, ms)); };
   const msg = (e) => (e && e.message) || 'Terjadi kendala. Coba lagi.';
   const rpc = (name, args) => sb.rpc(name, args).then((r) => { if (r.error) throw r.error; return r.data; });
@@ -57,27 +64,12 @@
 
   const windowState = (t) => {
     const now = Date.now();
-    if (now < new Date(t.starts_at)) return ['soon', 'Akan dibuka'];
-    if (now > new Date(t.ends_at)) return ['done', 'Sudah ditutup'];
-    return ['open', 'Sedang dibuka'];
+    if (now < new Date(t.starts_at)) return ['soon', 'Akan datang'];
+    if (now > new Date(t.ends_at)) return ['done', 'Sudah berakhir'];
+    return ['open', 'Sedang berlangsung'];
   };
 
-  function tryoutCard(t, extra) {
-    const [cls, label] = windowState(t);
-    const card = el('article', 'tcard');
-    const info = el('div', 'tinfo');
-    info.append(el('span', 'status ' + cls, label),
-      el('span', 'status ' + (t.access === 'berbayar' ? 'paid' : 'free'), t.access === 'berbayar' ? 'Berbayar' : 'Gratis'),
-      el('h2', '', t.title));
-    if (t.description) info.append(el('p', '', t.description));
-    info.append(el('p', '', 'Bisa dikerjakan ' + fmtDate(t.starts_at) + ' sampai ' + fmtDate(t.ends_at)));
-    if (extra) info.append(el('p', 'extra', extra));
-    const open = el('a', 'btn btn-solid', 'Buka');
-    open.href = 'tryout.html#' + t.id;
-    card.append(info, open);
-    return card;
-  }
-
+  // ---------- Saldo token ----------
   async function balanceBar() {
     try {
       const b = await rpc('get_my_balance');
@@ -91,40 +83,79 @@
     } catch (e) { return null; }
   }
 
-  // ---------- Daftar ----------
+  // ---------- Daftar tryout, dikelompokkan ----------
+  function tryoutCard(t, att) {
+    const [cls, label] = windowState(t);
+    const done = att && att.status === 'selesai';
+    const card = el('article', 'tcard' + (done ? ' taken' : ''));
+    const info = el('div', 'tinfo');
+    const badges = el('div', 'badges');
+    badges.append(el('span', 'status ' + cls, label),
+      el('span', 'status ' + (t.access === 'berbayar' ? 'paid' : 'free'), t.access === 'berbayar' ? 'Berbayar' : 'Gratis'));
+    if (att) badges.append(el('span', 'status ' + (done ? 'taken' : 'going'), done ? 'Sudah dikerjakan' : 'Sedang dikerjakan'));
+    info.append(badges, el('h2', '', t.title));
+    if (t.description) info.append(el('p', '', t.description));
+    info.append(el('p', '', 'Bisa dikerjakan ' + fmtDate(t.starts_at) + ' sampai ' + fmtDate(t.ends_at)));
+    if (done) info.append(el('p', 'extra', 'Hasil: benar ' + att.correct + ' dari ' + att.total + ' (' + percent(att.correct, att.total) + '%)'));
+
+    let action;
+    if (att || cls === 'open') {
+      action = el('a', 'btn btn-solid', done ? 'Lihat hasil' : att ? 'Lanjutkan' : 'Buka');
+      action.href = 'tryout.html#' + t.id;
+    } else {
+      action = el('button', 'btn btn-solid', cls === 'done' ? 'Sudah ditutup' : 'Belum dibuka');
+      action.type = 'button';
+      action.disabled = true;
+    }
+    card.append(info, action);
+    return card;
+  }
+
+  function renderGroups(list, attempts) {
+    const order = {
+      open: (a, b) => new Date(a.ends_at) - new Date(b.ends_at),
+      soon: (a, b) => new Date(a.starts_at) - new Date(b.starts_at),
+      done: (a, b) => new Date(b.ends_at) - new Date(a.ends_at)
+    };
+    GROUPS.forEach(([key, label]) => {
+      const items = list.filter((t) => windowState(t)[0] === key).sort(order[key]);
+      if (!items.length) return;
+      const sec = el('section', 'tgroup');
+      sec.append(el('h2', 'group-title', label + ' (' + items.length + ')'));
+      const grid = el('div', 'tgrid');
+      items.forEach((t) => grid.append(tryoutCard(t, attempts.get(t.id))));
+      sec.append(grid);
+      view.append(sec);
+    });
+  }
+
+  async function myAttempts() {
+    const { data } = await sb.from('tryout_attempts').select('tryout_id, status, correct, total');
+    return new Map((data || []).map((a) => [a.tryout_id, a]));
+  }
+
   async function renderCatalog() {
     const bar = await balanceBar();
     if (bar) view.append(bar);
-    const { data, error } = await sb.from('tryouts').select('*').eq('published', true).order('starts_at');
-    if (error) throw error;
-    if (!data.length) { view.append(el('p', 'info', 'Belum ada tryout yang dijadwalkan. Pantau terus ya!')); return; }
-    const grid = el('div', 'tgrid');
-    data.forEach((t) => grid.append(tryoutCard(t)));
-    view.append(grid);
+    const [tr, att] = await Promise.all([sb.from('tryouts').select('*').eq('published', true), myAttempts()]);
+    if (tr.error) throw tr.error;
+    if (!tr.data.length) { view.append(el('p', 'info', 'Belum ada tryout yang dijadwalkan. Pantau terus ya!')); return; }
+    renderGroups(tr.data, att);
   }
 
   async function renderMine() {
     const bar = await balanceBar();
     if (bar) view.append(bar);
-    const [tr, at, en] = await Promise.all([
-      sb.from('tryouts').select('*').eq('published', true).order('starts_at'),
-      sb.from('tryout_attempts').select('tryout_id, status, correct, total'),
+    const [tr, att, en] = await Promise.all([
+      sb.from('tryouts').select('*').eq('published', true),
+      myAttempts(),
       sb.from('entitlements').select('item_id').eq('item_type', 'tryout')
     ]);
     if (tr.error) throw tr.error;
-    const att = new Map((at.data || []).map((a) => [a.tryout_id, a]));
     const own = new Set((en.data || []).map((e) => e.item_id));
     const mine = tr.data.filter((t) => t.access === 'gratis' || own.has(t.id) || att.has(t.id));
     if (!mine.length) { view.append(el('p', 'info', 'Belum ada tryout di sini. Tryout gratis dan yang kamu beli akan muncul di halaman ini.')); return; }
-    const grid = el('div', 'tgrid');
-    mine.forEach((t) => {
-      const a = att.get(t.id);
-      const note = !a ? 'Belum dikerjakan'
-        : a.status === 'selesai' ? 'Selesai: benar ' + a.correct + ' dari ' + a.total + ' (' + percent(a.correct, a.total) + '%)'
-        : 'Sedang dikerjakan';
-      grid.append(tryoutCard(t, note));
-    });
-    view.append(grid);
+    renderGroups(mine, att);
   }
 
   // ---------- Detail ----------
@@ -164,7 +195,7 @@
     let blocked = '', cost = 0, needPaket = false;
     const [cls] = windowState(t);
     if (cls === 'soon') blocked = 'Tryout ini belum dibuka.';
-    else if (cls === 'done') blocked = 'Tryout ini sudah ditutup.';
+    else if (cls === 'done') blocked = 'Tryout ini sudah berakhir.';
     else if (t.access === 'berbayar') {
       const { data: ent } = await sb.from('entitlements').select('id').eq('item_type', 'tryout').eq('item_id', t.id).maybeSingle();
       if (!ent) {
@@ -184,7 +215,7 @@
     start.disabled = !!blocked;
     start.addEventListener('click', async () => {
       const lines = [];
-      if (t.mode === 'langsung') lines.push(TIMER_WARN.langsung);
+      if (t.mode !== 'fleksibel') lines.push(TIMER_WARN[t.mode]);
       if (cost) lines.push('Tryout ini akan memakai ' + cost + ' token.');
       if (lines.length && !confirm(lines.join('\n\n') + '\n\nLanjutkan?')) return;
       start.disabled = true;
@@ -206,8 +237,12 @@
     const offset = Date.parse(st.server_now) - Date.now();
     const now = () => Date.now() + offset;
 
-    const running = st.sections.find((s) => s.started_at && !s.submitted_at);
-    if (running && st.status === 'berjalan' && st.mode === 'langsung') return enterExam(t, attemptId, running, st.mode);
+    if (st.status === 'berjalan' && st.mode !== 'fleksibel') {
+      const running = st.sections.find((s) => s.started_at && !s.submitted_at);
+      if (running) return enterExam(t, attemptId, running, st.mode);
+      const next = st.sections.find((s) => !s.started_at);
+      if (st.mode === 'jeda' && next && next.available_at) return showBreak(t, attemptId, next, offset);
+    }
 
     view.textContent = '';
     view.append(backBtn('← Semua tryout', toList));
@@ -222,9 +257,9 @@
       const warn = el('div', 'warn');
       warn.append(el('strong', '', 'Perhatian tentang pewaktu'), el('p', '', TIMER_WARN[st.mode]));
       view.append(warn);
+      view.append(el('p', 'info', 'Pembahasan akan terbuka setelah semua subtes dalam paket ini selesai dikerjakan.'));
     }
 
-    const waits = [];
     const grid = el('div', 'tgrid');
     st.sections.forEach((s) => {
       const card = el('article', 'tcard');
@@ -236,7 +271,8 @@
         info.append(el('p', 'extra', 'Selesai: benar ' + s.correct + ' dari ' + s.total));
         const rv = el('button', 'btn btn-ghost', 'Pembahasan');
         rv.type = 'button';
-        rv.addEventListener('click', () => showReview(t, attemptId, s).catch((e) => alert(msg(e))));
+        if (st.status === 'selesai') rv.addEventListener('click', () => showReview(t, attemptId, s).catch((e) => alert(msg(e))));
+        else { rv.disabled = true; rv.title = 'Terbuka setelah semua subtes selesai'; }
         act.append(rv);
       } else if (st.status !== 'berjalan') {
         info.append(el('p', 'extra', 'Tidak dikerjakan'));
@@ -254,36 +290,21 @@
       } else {
         const go = el('button', 'btn btn-solid', 'Mulai');
         go.type = 'button';
-        const begin = async () => {
+        go.addEventListener('click', async () => {
           if (!confirm(TIMER_WARN[st.mode] + '\n\nMulai subtes "' + s.title + '" sekarang?')) return;
           go.disabled = true;
           try {
             await rpc('start_section', { p_attempt: attemptId, p_section: s.id });
             await enterExam(t, attemptId, s, st.mode);
           } catch (e) { go.disabled = false; alert(msg(e)); }
-        };
-        go.addEventListener('click', begin);
-        if (st.mode !== 'fleksibel' && !s.prev_done) {
-          go.disabled = true; go.textContent = 'Selesaikan subtes sebelumnya';
-        } else if (st.mode === 'jeda' && s.available_at && now() < Date.parse(s.available_at)) {
-          go.disabled = true;
-          waits.push({ go, at: Date.parse(s.available_at) });
-        }
+        });
+        if (st.mode !== 'fleksibel' && !s.prev_done) { go.disabled = true; go.textContent = 'Selesaikan subtes sebelumnya'; }
         act.append(go);
       }
       card.append(info, act);
       grid.append(card);
     });
     view.append(grid);
-
-    if (waits.length) {
-      const tick = () => waits.forEach((w) => {
-        const left = (w.at - now()) / 1000;
-        if (left > 0) w.go.textContent = 'Jeda ' + clock(left);
-        else { w.go.disabled = false; w.go.textContent = 'Mulai'; }
-      });
-      tick(); every(tick, 500);
-    }
 
     if (st.status === 'berjalan') {
       const fin = el('button', 'btn btn-ghost', 'Selesaikan tryout sekarang');
@@ -297,51 +318,144 @@
     }
   }
 
+  // ---------- Istirahat di antara subtes (mode jeda) ----------
+  function showBreak(t, attemptId, next, offset) {
+    clearTimers();
+    setExam(true);
+    examActive = false;                       // saat istirahat, menutup halaman tidak merugikan
+    view.textContent = '';
+    const box = el('div', 'break-screen');
+    const label = el('p', 'break-label', 'Waktunya istirahat');
+    const big = el('p', 'break-clock');
+    const help = el('p', 'break-help');
+    const card = el('div', 'break-next');
+    card.append(el('span', 'tag', 'Subtes berikutnya'), el('h2', '', next.title),
+      el('p', '', next.question_count + ' soal, ' + next.duration_minutes + ' menit'));
+    const go = el('button', 'btn btn-solid btn-lg', 'Lanjut sekarang');
+    go.type = 'button';
+    box.append(label, big, help, card, go);
+    view.append(box);
+
+    const endAt = Date.parse(next.available_at);
+    let started = false;
+    async function begin() {
+      if (started) return;
+      started = true; clearTimers();
+      go.disabled = true;
+      try {
+        await rpc('start_section', { p_attempt: attemptId, p_section: next.id });
+        await enterExam(t, attemptId, next, 'jeda');
+      } catch (e) { alert(msg(e)); await showState(t, attemptId); }
+    }
+    go.addEventListener('click', begin);
+
+    const left0 = (endAt - (Date.now() + offset)) / 1000;
+    if (left0 <= 0) {
+      label.textContent = 'Istirahat selesai';
+      big.textContent = '00:00';
+      help.textContent = 'Mulai subtes berikutnya kapan kamu siap. Pewaktu baru berjalan setelah kamu menekan tombol.';
+      go.textContent = 'Mulai subtes berikutnya';
+      return;
+    }
+    help.textContent = 'Subtes berikutnya dimulai otomatis saat istirahat selesai, atau kamu bisa melanjutkan lebih cepat.';
+    const tick = () => {
+      const left = (endAt - (Date.now() + offset)) / 1000;
+      big.textContent = clock(left);
+      if (left <= 0) begin();
+    };
+    tick(); every(tick, 250);
+  }
+
   // ---------- Mengerjakan satu subtes ----------
   async function enterExam(t, attemptId, sec, mode) {
     clearTimers();
     const data = await rpc('get_section', { p_attempt: attemptId, p_section: sec.id });
     setExam(true);
+    examHash = location.hash; examMode = mode;
     const offset = Date.parse(data.server_now) - Date.now();
     const deadline = Date.parse(data.deadline);
     const qs = data.questions;
     const answers = new Map();
     qs.forEach((q) => { if (q.saved !== null && q.saved !== undefined) answers.set(q.id, q.saved); });
-    let idx = 0, done = false;
+    let idx = 0, done = false, timerHidden = false;
     const dirty = new Set();
     let saveTimer;
 
     view.textContent = '';
-    const bar = el('div', 'exam-bar');
-    const timer = el('span', 'exam-timer');
+    const root = el('div', 'ex');
+
+    // --- bar atas ---
+    const top = el('header', 'ex-top');
+    const row = el('div', 'ex-row');
+    const timer = el('span', 'ex-timer');
+    const clockBtn = el('button', 'clock-btn');
+    clockBtn.type = 'button';
+    clockBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>';
     const saveState = el('span', 'save-state', '');
-    const fs = el('button', 'btn btn-ghost bar-btn', 'Layar penuh');
+    const fs = el('button', 'btn btn-ghost bar-btn ex-fs', 'Layar penuh');
     fs.type = 'button';
     fs.addEventListener('click', () => {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
     });
-    bar.append(el('strong', '', sec.title), timer, saveState, fs);
+    const submitTop = el('button', 'btn btn-solid bar-btn ex-submit-top', 'Kumpulkan subtes');
+    row.append(el('strong', 'ex-title', sec.title), timer, clockBtn, saveState, fs);
     if (mode === 'fleksibel') {
       const out = el('button', 'btn btn-outline bar-btn', 'Simpan dan keluar');
       out.type = 'button';
       out.addEventListener('click', saveExit);
-      bar.append(out);
+      row.append(out);
     }
-    const main = el('div', 'exam-main');
+    row.append(submitTop);
+    const navRow = el('div', 'ex-navrow');
+    top.append(row, navRow);
+
+    // --- isi ---
+    const body = el('div', 'ex-body');
     const qBox = el('div', 'exam-q');
-    const nav = el('div', 'exam-nav');
-    main.append(qBox, nav);
-    const foot = el('div', 'exam-foot');
+    const side = el('aside', 'ex-side');
+    const submitSide = el('button', 'btn btn-solid', 'Kumpulkan subtes');
+    const navSide = el('div', 'exam-nav');
+    side.append(submitSide, navSide);
+    body.append(qBox, side);
+
+    // --- bar bawah ---
+    const bottom = el('footer', 'ex-bottom');
     const prev = el('button', 'btn btn-ghost', 'Sebelumnya');
-    const next = el('button', 'btn btn-ghost', 'Berikutnya');
-    const submit = el('button', 'btn btn-solid', 'Kumpulkan subtes');
-    [prev, next, submit].forEach((b) => { b.type = 'button'; });
-    foot.append(prev, next, submit);
-    view.append(bar, main, foot);
+    const timerMini = el('span', 'ex-timer ex-timer-mini');
+    const rightWrap = el('div', 'ex-right');
+    const next = el('button', 'btn btn-solid', 'Berikutnya');
+    const submitBottom = el('button', 'btn btn-solid', 'Kumpulkan subtes');
+    [clockBtn, submitTop, submitSide, prev, next, submitBottom].forEach((b) => { b.type = 'button'; });
+    rightWrap.append(next, submitBottom);
+    bottom.append(prev, timerMini, rightWrap);
+    root.append(top, body, bottom);
+    view.append(root);
 
+    const measure = () => {
+      root.style.setProperty('--ex-top', top.offsetHeight + 'px');
+      root.style.setProperty('--ex-bottom', bottom.offsetHeight + 'px');
+    };
+
+    // --- pewaktu ---
     const remaining = () => (deadline - (Date.now() + offset)) / 1000;
+    function paintTimer() {
+      const r = remaining();
+      if (r <= 300) { timerHidden = false; clockBtn.hidden = true; }     // 5 menit terakhir: wajib terlihat
+      const text = timerHidden ? '••:••' : clock(r);
+      timer.textContent = 'Sisa waktu ' + text;
+      timerMini.textContent = text;
+      timer.classList.toggle('low', r < 300);
+      timerMini.classList.toggle('low', r < 300);
+      clockBtn.setAttribute('aria-pressed', String(timerHidden));
+      const lbl = timerHidden ? 'Tampilkan pewaktu' : 'Sembunyikan pewaktu';
+      clockBtn.title = lbl; clockBtn.setAttribute('aria-label', lbl);
+      clockBtn.classList.toggle('off', timerHidden);
+      return r;
+    }
+    clockBtn.addEventListener('click', () => { timerHidden = !timerHidden; paintTimer(); });
 
+    // --- simpan jawaban ke server ---
     async function flush() {
       clearTimeout(saveTimer);
       const ids = [...dirty];
@@ -349,24 +463,26 @@
       if (!ids.length) return;
       saveState.textContent = 'Menyimpan…';
       try {
-        await Promise.all(ids.map((id) => {
-          const v = answers.has(id) ? answers.get(id) : null;
-          return rpc('save_answer', { p_attempt: attemptId, p_question: id, p_answer: v });
-        }));
+        await Promise.all(ids.map((id) => rpc('save_answer', { p_attempt: attemptId, p_question: id, p_answer: answers.has(id) ? answers.get(id) : null })));
         saveState.textContent = 'Tersimpan';
       } catch (e) { ids.forEach((i) => dirty.add(i)); saveState.textContent = 'Gagal menyimpan, mencoba lagi…'; }
     }
     const touch = (id) => { dirty.add(id); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 600); drawNav(); };
 
+    // --- navigasi nomor (kanan di desktop, satu baris geser di HP) ---
     function drawNav() {
-      nav.textContent = '';
-      qs.forEach((q, i) => {
-        const b = el('button', 'nav-n' + (i === idx ? ' cur' : '') + (answers.has(q.id) ? ' ans' : ''), String(i + 1));
-        b.type = 'button';
-        b.setAttribute('aria-label', 'Soal ' + (i + 1) + (answers.has(q.id) ? ', sudah dijawab' : ''));
-        b.addEventListener('click', () => { idx = i; draw(); });
-        nav.append(b);
+      [navSide, navRow].forEach((box) => {
+        box.textContent = '';
+        qs.forEach((q, i) => {
+          const b = el('button', 'nav-n' + (i === idx ? ' cur' : '') + (answers.has(q.id) ? ' ans' : ''), String(i + 1));
+          b.type = 'button';
+          b.setAttribute('aria-label', 'Soal ' + (i + 1) + (answers.has(q.id) ? ', sudah dijawab' : ''));
+          b.addEventListener('click', () => { idx = i; draw(); });
+          box.append(b);
+        });
       });
+      const cur = navRow.querySelector('.cur');
+      if (cur) navRow.scrollLeft = cur.offsetLeft - navRow.clientWidth / 2 + cur.offsetWidth / 2;
     }
 
     function draw() {
@@ -404,11 +520,16 @@
         });
       }
       qBox.append(box);
+      const last = idx === qs.length - 1;
       prev.disabled = idx === 0;
-      next.disabled = idx === qs.length - 1;
+      next.hidden = last;                      // di soal terakhir, "Berikutnya" diganti "Kumpulkan subtes"
+      submitBottom.hidden = !last;
       drawNav();
+      measure();
+      window.scrollTo(0, 0);
     }
 
+    // --- mengumpulkan / menyimpan dan keluar ---
     async function finish(auto) {
       if (done) return;
       if (!auto) {
@@ -416,18 +537,18 @@
         if (!confirm((left ? left + ' soal belum dijawab. ' : '') + 'Kumpulkan subtes ini? Jawaban tidak bisa diubah lagi.')) return;
       }
       done = true; clearTimers();
-      submit.disabled = prev.disabled = next.disabled = true;
+      [submitTop, submitSide, submitBottom, prev, next].forEach((b) => { b.disabled = true; });
       saveState.textContent = 'Mengumpulkan…';
       try {
         await flush();
         await rpc('submit_section', { p_attempt: attemptId, p_section: sec.id });
-        if (mode === 'langsung') {
-          const st = await rpc('get_attempt_state', { p_attempt: attemptId });
-          const nextSec = st.sections.find((s) => !s.started_at && s.prev_done);
-          if (st.status === 'berjalan' && nextSec) {
-            await rpc('start_section', { p_attempt: attemptId, p_section: nextSec.id });
-            return enterExam(t, attemptId, nextSec, mode);
-          }
+        const st = await rpc('get_attempt_state', { p_attempt: attemptId });
+        const offset2 = Date.parse(st.server_now) - Date.now();
+        const nextSec = st.sections.find((s) => !s.started_at);
+        if (st.status === 'berjalan' && nextSec && mode !== 'fleksibel') {
+          if (mode === 'jeda' && sec.break_seconds > 0 && nextSec.available_at) return showBreak(t, attemptId, nextSec, offset2);
+          await rpc('start_section', { p_attempt: attemptId, p_section: nextSec.id });
+          return enterExam(t, attemptId, nextSec, mode);
         }
       } catch (e) { /* waktu habis: server sudah menilai sendiri */ }
       return showState(t, attemptId);
@@ -450,19 +571,31 @@
 
     prev.addEventListener('click', () => { idx = Math.max(0, idx - 1); draw(); });
     next.addEventListener('click', () => { idx = Math.min(qs.length - 1, idx + 1); draw(); });
-    submit.addEventListener('click', () => finish(false));
-    every(() => {
-      const r = remaining();
-      timer.textContent = 'Sisa waktu ' + clock(r);
-      timer.classList.toggle('low', r < 300);
-      if (r <= 0) finish(true);
-    }, 250);
+    [submitTop, submitSide, submitBottom].forEach((b) => b.addEventListener('click', () => finish(false)));
+
+    // --- di HP: bar atas menyingkir saat menggulir turun, bar bawah saat menggulir naik ---
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY, d = y - lastY;
+      if (!window.matchMedia('(max-width:860px)').matches || y < 20) { top.classList.remove('hide'); bottom.classList.remove('hide'); lastY = y; return; }
+      if (Math.abs(d) < 8) return;
+      if (d > 0) { top.classList.add('hide'); bottom.classList.remove('hide'); }
+      else { bottom.classList.add('hide'); top.classList.remove('hide'); }
+      lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', measure);
+    cleanups.push(() => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', measure); });
+
+    every(() => { if (paintTimer() <= 0) finish(true); }, 250);
     every(() => { if (dirty.size) flush(); }, 5000);
+    paintTimer();
     if (!qs.length) qBox.append(el('p', 'info', 'Subtes ini belum punya soal.'));
     else draw();
+    measure();
   }
 
-  // ---------- Pembahasan ----------
+  // ---------- Pembahasan (terbuka setelah semua subtes selesai) ----------
   async function showReview(t, attemptId, sec) {
     const rows = await rpc('get_review', { p_attempt: attemptId, p_section: sec.id });
     clearTimers();
@@ -552,9 +685,9 @@
     clearTimers();
     setExam(false);
     view.textContent = '';
-    if (!user) { view.append(gateCard()); return; }
     const id = page === 'tryout' ? decodeURIComponent(location.hash.slice(1)) : '';
     document.querySelectorAll('.page-title, .lead').forEach((e) => { e.hidden = !!id; });
+    if (!user) { view.append(gateCard()); return; }
     try {
       if (id) await showTryout(id);
       else if (page === 'tryout-saya') await renderMine();
@@ -562,8 +695,22 @@
     } catch (e) { view.textContent = ''; view.append(el('p', 'info', msg(e))); }
   }
 
+  // ---------- Peringatan bila peserta meninggalkan tryout yang sedang berjalan ----------
+  window.addEventListener('beforeunload', (e) => {
+    if (examActive) { e.preventDefault(); e.returnValue = ''; }
+  });
+  window.addEventListener('hashchange', () => {
+    if (skipNext) { skipNext = false; return; }
+    if (examActive && location.hash !== examHash) {
+      const text = examMode === 'fleksibel'
+        ? 'Kamu sedang mengerjakan subtes. Meninggalkan halaman ini TIDAK menjeda pewaktu. Gunakan tombol "Simpan dan keluar" bila ingin berhenti.\n\nTetap tinggalkan halaman ini?'
+        : 'Kamu sedang mengerjakan tryout. Waktu tetap berjalan walaupun kamu meninggalkan halaman ini.\n\nTetap tinggalkan halaman ini?';
+      if (!confirm(text)) { skipNext = true; location.hash = examHash; return; }
+    }
+    route();
+  });
+
   if (!window.sb) { view.append(gateCard()); return; }
-  window.addEventListener('hashchange', route);
   sb.auth.onAuthStateChange((_e, session) => {
     user = session && session.user ? session.user : null;
     const uid = user ? user.id : null;

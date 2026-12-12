@@ -27,6 +27,201 @@
     });
   }
 
+  // ===================== DISIMPAN (soal dan materi) =====================
+  const saved = new Map();
+  let saveBtns = [];
+  const keyOf = (type, id) => type + ':' + id;
+  function paintOne(btn, key) {
+    const on = saved.has(key);
+    btn.setAttribute('aria-pressed', String(on));
+    const label = on ? 'Hapus dari Disimpan' : 'Simpan';
+    btn.title = label; btn.setAttribute('aria-label', label);
+  }
+  function paintSaved() {
+    saveBtns = saveBtns.filter((x) => x.btn.isConnected);
+    saveBtns.forEach(({ btn, key }) => paintOne(btn, key));
+  }
+  async function refreshSaved() {
+    saved.clear();
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+      const { data } = await sb.from('saved_items').select('item_type, item_id');
+      (data || []).forEach((r) => saved.set(keyOf(r.item_type, r.item_id), true));
+    }
+    paintSaved();
+  }
+  function saveButton(type, id) {
+    const key = keyOf(type, id);
+    const btn = el('button', 'save-btn');
+    btn.type = 'button';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+    btn.dataset.locked = 'fitur menyimpan ' + type;       // tamu: muncul ajakan masuk
+    btn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      if (!document.body.classList.contains('is-auth')) return;
+      btn.disabled = true;
+      try {
+        if (saved.has(key)) {
+          const r = await sb.from('saved_items').delete().eq('item_type', type).eq('item_id', id);
+          if (r.error) throw r.error;
+          saved.delete(key);
+        } else {
+          const r = await sb.from('saved_items').insert({ item_type: type, item_id: id });
+          if (r.error && r.error.code !== '23505') throw r.error;
+          saved.set(key, true);
+        }
+      } catch (err) { alert('Gagal menyimpan. Coba lagi.'); }
+      btn.disabled = false;
+      paintSaved();
+    });
+    paintOne(btn, key);
+    saveBtns.push({ btn, key });
+    return btn;
+  }
+
+  function loginCard(heading, text) {
+    const c = el('div', 'gate-card');
+    c.append(el('h2', '', heading), el('p', '', text));
+    [['Masuk', 'masuk', 'btn btn-solid btn-lg'], ['Daftar', 'daftar', 'btn btn-outline btn-lg']].forEach(([t, a, cls]) => {
+      const l = el('a', cls, t); l.href = '#'; l.dataset.auth = a; c.append(l);
+    });
+    return c;
+  }
+
+  // ===== Kartu soal (dipakai Bank soal dan Disimpan) =====
+  const norm = (t) => String(t).trim().toLowerCase().replace(/\s+/g, ' ');
+  const asNum = (t) => { const x = norm(t).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : null; };
+  const sameText = (input, keys) => { const n = norm(input), x = asNum(input); return keys.some((k) => norm(k) === n || (x !== null && asNum(k) === x)); };
+  const HINT = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' };
+
+  function buildQuestionCard(r) {
+    const type = r.qtype || 'pilihan_ganda';
+    const card = el('article', 'qitem');
+    const meta = el('div', 'qmeta');
+    meta.append(el('span', 'tag', r.subtest));
+    if (r.topic) meta.append(el('span', 'tag', r.topic));
+    if (r.subtopic) meta.append(el('span', 'tag', r.subtopic));
+
+    // tingkat kesulitan: 10 kotak, yang terisi makin merah bila makin sulit
+    const level = Math.min(10, Math.max(1, Number(r.difficulty) || 5));
+    const diff = el('div', 'diff');
+    diff.setAttribute('role', 'img');
+    diff.setAttribute('aria-label', 'Tingkat kesulitan ' + level + ' dari 10');
+    const boxes = el('span', 'diff-boxes');
+    boxes.style.setProperty('--c', 'hsl(' + Math.round(120 - (level - 1) * 120 / 9) + ' 70% 45%)');
+    for (let i = 1; i <= 10; i++) boxes.append(el('i', i <= level ? 'on' : ''));
+    diff.append(el('span', '', 'Kesulitan'), boxes, el('span', '', level + '/10'));
+
+    const picked = new Set();
+    const btns = [];
+    let field = null;
+    let checked = false;
+    const box = el('div', 'choices');
+    const feedback = el('div', 'feedback');
+    feedback.setAttribute('aria-live', 'polite');
+
+    const explainBox = el('div', 'explain');
+    explainBox.hidden = true;
+    explainBox.append(el('b', '', 'Pembahasan'), document.createTextNode(r.explanation || 'Belum ada pembahasan untuk soal ini.'));
+
+    const btnCheck = el('button', 'btn btn-solid', 'Cek jawaban');
+    const btnExplain = el('button', 'btn btn-outline', 'Tampilkan pembahasan');
+    const btnRedo = el('button', 'btn btn-ghost', 'Ulangi');
+    [btnCheck, btnExplain, btnRedo].forEach((b) => { b.type = 'button'; });
+    btnRedo.hidden = true;
+    btnCheck.disabled = true;
+    const actions = el('div', 'actions-row');
+    actions.append(btnCheck, btnExplain, btnRedo);
+
+    const ready = () => { btnCheck.disabled = checked || (type === 'isian' ? !field.value.trim() : picked.size === 0); };
+
+    if (type === 'isian') {
+      field = el('input', 'fill');
+      field.type = 'text'; field.placeholder = 'Jawabanmu'; field.autocomplete = 'off';
+      field.setAttribute('aria-label', 'Jawabanmu');
+      field.addEventListener('input', ready);
+      field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !btnCheck.disabled) check(); });
+      box.append(field);
+    } else {
+      (r.options || []).forEach((opt, i) => {
+        const b = el('button', 'choice-btn');
+        b.type = 'button';
+        b.setAttribute('aria-pressed', 'false');
+        b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+        b.addEventListener('click', () => {
+          if (checked) return;
+          if (type === 'pilihan_ganda') {
+            picked.clear();
+            btns.forEach((x) => { x.classList.remove('picked'); x.setAttribute('aria-pressed', 'false'); });
+          }
+          if (picked.has(i)) { picked.delete(i); b.classList.remove('picked'); b.setAttribute('aria-pressed', 'false'); }
+          else { picked.add(i); b.classList.add('picked'); b.setAttribute('aria-pressed', 'true'); }
+          ready();
+        });
+        btns.push(b); box.append(b);
+      });
+    }
+
+    function check() {
+      checked = true;
+      feedback.textContent = '';
+      let ok, correctText;
+      if (type === 'isian') {
+        const keys = r.answer_keys || [];
+        ok = sameText(field.value, keys);
+        correctText = keys.join(' atau ');
+        field.disabled = true;
+        field.classList.add(ok ? 'right' : 'wrong');
+      } else {
+        const want = new Set(type === 'pilihan_ganda' ? [r.answer] : (r.answer_keys || []));
+        ok = picked.size === want.size && [...picked].every((i) => want.has(i));
+        correctText = [...want].sort().map((i) => LETTERS[i]).join(', ');
+        btns.forEach((b, i) => {
+          b.disabled = true;
+          b.classList.remove('picked');
+          const right = want.has(i), mine = picked.has(i);
+          if (right && (mine || type === 'pilihan_ganda')) b.classList.add('right');
+          else if (right) b.classList.add('missed');
+          else if (mine) b.classList.add('wrong');
+        });
+      }
+      feedback.append(el('p', 'verdict ' + (ok ? 'ok' : 'no'), ok ? 'Benar!' : 'Belum tepat.'));
+      if (!ok) feedback.append(el('p', '', 'Jawaban yang benar: ' + correctText));
+      btnCheck.disabled = true;
+      btnRedo.hidden = false;
+    }
+
+    function redo() {
+      checked = false;
+      picked.clear();
+      btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; b.setAttribute('aria-pressed', 'false'); });
+      if (field) { field.disabled = false; field.value = ''; field.className = 'fill'; }
+      feedback.textContent = '';
+      explainBox.hidden = true;
+      btnExplain.textContent = 'Tampilkan pembahasan';
+      btnRedo.hidden = true;
+      ready();
+    }
+
+    btnCheck.addEventListener('click', check);
+    btnRedo.addEventListener('click', redo);
+    btnExplain.addEventListener('click', () => {
+      explainBox.hidden = !explainBox.hidden;
+      btnExplain.textContent = explainBox.hidden ? 'Tampilkan pembahasan' : 'Sembunyikan pembahasan';
+    });
+
+    card.append(meta, diff, el('p', 'qtext', r.question));
+    if (r.image_url && r.image_url.startsWith(IMG_PREFIX)) {
+      const img = el('img', 'qimg');
+      img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';
+      card.append(img);
+    }
+    card.append(el('p', 'type-hint', HINT[type]), box, actions, feedback, explainBox);
+    card.append(saveButton('soal', r.id));
+    return card;
+  }
+
+
   // ===================== BANK SOAL =====================
   function initSoal() {
     const PAGE = 20;
@@ -38,7 +233,7 @@
       if (reset) { loaded = 0; $('list').textContent = ''; }
       const my = ++token;
       $('info').textContent = 'Memuat soal…';
-      let req = sb.from('questions').select('*', { count: 'exact' }).eq('published', true)
+      let req = sb.from('questions').select('*', { count: 'exact' }).eq('published', true).eq('bank', true)
         .order('created_at', { ascending: true }).range(loaded, loaded + PAGE - 1);
       if (subtes !== 'all') req = req.eq('subtest', subtes);
       if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%,subtopic.ilike.%' + term + '%');
@@ -46,141 +241,10 @@
       if (my !== token) return;
       if (error) { $('info').textContent = 'Gagal memuat soal. Coba muat ulang halaman.'; return; }
       total = count || 0;
-      data.forEach(renderQuestion);
+      data.forEach((r) => $('list').append(buildQuestionCard(r)));
       loaded += data.length;
       $('more').hidden = loaded >= total;
       $('info').textContent = total ? total + ' soal' : 'Belum ada soal untuk pilihan ini.';
-    }
-
-    const norm = (t) => String(t).trim().toLowerCase().replace(/\s+/g, ' ');
-    const asNum = (t) => { const x = norm(t).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : null; };
-    const sameText = (input, keys) => { const n = norm(input), x = asNum(input); return keys.some((k) => norm(k) === n || (x !== null && asNum(k) === x)); };
-    const HINT = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' };
-
-    function renderQuestion(r) {
-      const type = r.qtype || 'pilihan_ganda';
-      const card = el('article', 'qitem');
-      const meta = el('div', 'qmeta');
-      meta.append(el('span', 'tag', r.subtest));
-      if (r.topic) meta.append(el('span', 'tag', r.topic));
-      if (r.subtopic) meta.append(el('span', 'tag', r.subtopic));
-
-      // tingkat kesulitan: 10 kotak, yang terisi makin merah bila makin sulit
-      const level = Math.min(10, Math.max(1, Number(r.difficulty) || 5));
-      const diff = el('div', 'diff');
-      diff.setAttribute('role', 'img');
-      diff.setAttribute('aria-label', 'Tingkat kesulitan ' + level + ' dari 10');
-      const boxes = el('span', 'diff-boxes');
-      boxes.style.setProperty('--c', 'hsl(' + Math.round(120 - (level - 1) * 120 / 9) + ' 70% 45%)');
-      for (let i = 1; i <= 10; i++) boxes.append(el('i', i <= level ? 'on' : ''));
-      diff.append(el('span', '', 'Kesulitan'), boxes, el('span', '', level + '/10'));
-
-      const picked = new Set();
-      const btns = [];
-      let field = null;
-      let checked = false;
-      const box = el('div', 'choices');
-      const feedback = el('div', 'feedback');
-      feedback.setAttribute('aria-live', 'polite');
-
-      const explainBox = el('div', 'explain');
-      explainBox.hidden = true;
-      explainBox.append(el('b', '', 'Pembahasan'), document.createTextNode(r.explanation || 'Belum ada pembahasan untuk soal ini.'));
-
-      const btnCheck = el('button', 'btn btn-solid', 'Cek jawaban');
-      const btnExplain = el('button', 'btn btn-outline', 'Tampilkan pembahasan');
-      const btnRedo = el('button', 'btn btn-ghost', 'Ulangi');
-      [btnCheck, btnExplain, btnRedo].forEach((b) => { b.type = 'button'; });
-      btnRedo.hidden = true;
-      btnCheck.disabled = true;
-      const actions = el('div', 'actions-row');
-      actions.append(btnCheck, btnExplain, btnRedo);
-
-      const ready = () => { btnCheck.disabled = checked || (type === 'isian' ? !field.value.trim() : picked.size === 0); };
-
-      if (type === 'isian') {
-        field = el('input', 'fill');
-        field.type = 'text'; field.placeholder = 'Jawabanmu'; field.autocomplete = 'off';
-        field.setAttribute('aria-label', 'Jawabanmu');
-        field.addEventListener('input', ready);
-        field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !btnCheck.disabled) check(); });
-        box.append(field);
-      } else {
-        (r.options || []).forEach((opt, i) => {
-          const b = el('button', 'choice-btn');
-          b.type = 'button';
-          b.setAttribute('aria-pressed', 'false');
-          b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
-          b.addEventListener('click', () => {
-            if (checked) return;
-            if (type === 'pilihan_ganda') {
-              picked.clear();
-              btns.forEach((x) => { x.classList.remove('picked'); x.setAttribute('aria-pressed', 'false'); });
-            }
-            if (picked.has(i)) { picked.delete(i); b.classList.remove('picked'); b.setAttribute('aria-pressed', 'false'); }
-            else { picked.add(i); b.classList.add('picked'); b.setAttribute('aria-pressed', 'true'); }
-            ready();
-          });
-          btns.push(b); box.append(b);
-        });
-      }
-
-      function check() {
-        checked = true;
-        feedback.textContent = '';
-        let ok, correctText;
-        if (type === 'isian') {
-          const keys = r.answer_keys || [];
-          ok = sameText(field.value, keys);
-          correctText = keys.join(' atau ');
-          field.disabled = true;
-          field.classList.add(ok ? 'right' : 'wrong');
-        } else {
-          const want = new Set(type === 'pilihan_ganda' ? [r.answer] : (r.answer_keys || []));
-          ok = picked.size === want.size && [...picked].every((i) => want.has(i));
-          correctText = [...want].sort().map((i) => LETTERS[i]).join(', ');
-          btns.forEach((b, i) => {
-            b.disabled = true;
-            b.classList.remove('picked');
-            const right = want.has(i), mine = picked.has(i);
-            if (right && (mine || type === 'pilihan_ganda')) b.classList.add('right');
-            else if (right) b.classList.add('missed');
-            else if (mine) b.classList.add('wrong');
-          });
-        }
-        feedback.append(el('p', 'verdict ' + (ok ? 'ok' : 'no'), ok ? 'Benar!' : 'Belum tepat.'));
-        if (!ok) feedback.append(el('p', '', 'Jawaban yang benar: ' + correctText));
-        btnCheck.disabled = true;
-        btnRedo.hidden = false;
-      }
-
-      function redo() {
-        checked = false;
-        picked.clear();
-        btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; b.setAttribute('aria-pressed', 'false'); });
-        if (field) { field.disabled = false; field.value = ''; field.className = 'fill'; }
-        feedback.textContent = '';
-        explainBox.hidden = true;
-        btnExplain.textContent = 'Tampilkan pembahasan';
-        btnRedo.hidden = true;
-        ready();
-      }
-
-      btnCheck.addEventListener('click', check);
-      btnRedo.addEventListener('click', redo);
-      btnExplain.addEventListener('click', () => {
-        explainBox.hidden = !explainBox.hidden;
-        btnExplain.textContent = explainBox.hidden ? 'Tampilkan pembahasan' : 'Sembunyikan pembahasan';
-      });
-
-      card.append(meta, diff, el('p', 'qtext', r.question));
-      if (r.image_url && r.image_url.startsWith(IMG_PREFIX)) {
-        const img = el('img', 'qimg');
-        img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';
-        card.append(img);
-      }
-      card.append(el('p', 'type-hint', HINT[type]), box, actions, feedback, explainBox);
-      $('list').append(card);
     }
 
     const pick = (v) => { subtes = v; renderChips(subtes, pick); load(true); };
@@ -245,6 +309,7 @@
       $('list').textContent = '';
       $('info').textContent = items.length ? items.length + ' materi' : 'Belum ada materi untuk pilihan ini.';
       items.forEach((m) => {
+        const wrap = el('div', 'mwrap');
         const c = el('button', 'mcard');
         c.type = 'button';
         const meta = el('div', 'qmeta');
@@ -255,7 +320,8 @@
         const preview = m.locked ? 'Materi berbayar. Buka untuk melihat isinya.' : plain(m.content);
         c.append(meta, el('strong', '', m.title), el('p', '', preview));
         c.addEventListener('click', () => { location.hash = m.id; });
-        $('list').append(c);
+        wrap.append(c, saveButton('materi', m.id));
+        $('list').append(wrap);
       });
     }
 
@@ -293,6 +359,7 @@
       $('article-tags').append(el('span', 'tag', m.subtest));
       if (m.topic) $('article-tags').append(el('span', 'tag', m.topic));
       if (m.access === 'berbayar') $('article-tags').append(el('span', 'tag paid', 'Berbayar'));
+      $('article-tags').append(saveButton('materi', m.id));
       $('article-title').textContent = m.title;
       $('article-video').textContent = '';
       $('article-body').textContent = '';
@@ -385,6 +452,52 @@
     });
   }
 
+  function initDisimpan() {
+    const box = $('saved-view');
+    async function render() {
+      box.textContent = '';
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) { box.append(loginCard('Masuk untuk membuka Disimpan', 'Soal dan materi yang kamu simpan akan muncul di sini, jadi mudah dipelajari lagi nanti.')); return; }
+      const { data: items, error } = await sb.from('saved_items').select('item_type, item_id, created_at').order('created_at', { ascending: false });
+      if (error) { box.append(el('p', 'info', 'Gagal memuat. Coba muat ulang halaman.')); return; }
+      const qIds = items.filter((i) => i.item_type === 'soal').map((i) => i.item_id);
+      const mIds = items.filter((i) => i.item_type === 'materi').map((i) => i.item_id);
+      const [qs, ms] = await Promise.all([
+        qIds.length ? sb.from('questions').select('*').in('id', qIds).eq('published', true).eq('bank', true) : { data: [] },
+        mIds.length ? sb.from('materials').select('id, subtest, topic, title, access').in('id', mIds).eq('published', true) : { data: [] }
+      ]);
+      if (!items.length) { box.append(el('p', 'info', 'Belum ada yang disimpan. Klik ikon penanda di soal atau materi untuk menyimpannya.')); return; }
+
+      box.append(el('h2', 'saved-head', 'Soal tersimpan (' + (qs.data || []).length + ')'));
+      const ql = el('div', 'saved-list');
+      const order = new Map(qIds.map((id, i) => [id, i]));
+      (qs.data || []).sort((a, b) => order.get(a.id) - order.get(b.id)).forEach((r) => ql.append(buildQuestionCard(r)));
+      box.append((qs.data || []).length ? ql : el('p', 'info', 'Belum ada soal tersimpan.'));
+
+      box.append(el('h2', 'saved-head', 'Materi tersimpan (' + (ms.data || []).length + ')'));
+      const ml = el('div', 'mgrid');
+      (ms.data || []).forEach((m) => {
+        const c = el('a', 'mcard');
+        c.href = 'materi.html#' + m.id;
+        const meta = el('div', 'qmeta');
+        meta.append(el('span', 'tag', m.subtest));
+        if (m.topic) meta.append(el('span', 'tag', m.topic));
+        if (m.access === 'berbayar') meta.append(el('span', 'tag paid', 'Berbayar'));
+        c.append(meta, el('strong', '', m.title));
+        ml.append(c);
+      });
+      box.append((ms.data || []).length ? ml : el('p', 'info', 'Belum ada materi tersimpan.'));
+      paintSaved();
+    }
+    let lastUid;
+    sb.auth.onAuthStateChange((_e, session) => {
+      const uid = session && session.user ? session.user.id : null;
+      if (uid === lastUid) return;
+      lastUid = uid;
+      setTimeout(async () => { await refreshSaved(); render(); }, 0);
+    });
+  }
+
   // ===================== PAKET DAN HARGA =====================
   function initPaket() {
     const rupiah = (n) => 'Rp' + Number(n).toLocaleString('id-ID');
@@ -419,8 +532,13 @@
 
   // ===================== MULAI =====================
   if (page === 'tryout') { initTryout(); return; }
-  if (!window.sb) { $('info').textContent = 'Supabase belum diatur. Isi dulu supabase-client.js.'; return; }
+  if (!window.sb) { const i = $('info') || $('saved-view'); if (i) i.textContent = 'Supabase belum diatur. Isi dulu supabase-client.js.'; return; }
   if (page === 'soal') initSoal();
   if (page === 'materi') initMateri();
   if (page === 'paket') initPaket();
+  if (page === 'disimpan') initDisimpan();
+  if (page === 'soal' || page === 'materi') {
+    refreshSaved();
+    sb.auth.onAuthStateChange(() => setTimeout(refreshSaved, 0));
+  }
 })();
