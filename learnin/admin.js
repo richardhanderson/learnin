@@ -106,6 +106,17 @@
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
       ]
     },
+    laporan: {
+      table: 'question_reports', noun: 'laporan', readOnly: true, flag: 'resolved',
+      select: '*, questions(question, subtest)',
+      onLabel: 'Selesai', offLabel: 'Baru', toggle: ['Tandai selesai', 'Buka lagi'],
+      title: (r) => {
+        const q = Array.isArray(r.questions) ? r.questions[0] : r.questions;
+        return ({ salah_ketik: 'Salah ketik', kunci_salah: 'Kunci jawaban', gambar: 'Gambar', lainnya: 'Lainnya' }[r.reason] || r.reason) + ': ' + (q ? plain(q.question).slice(0, 80) : '(soal terhapus)');
+      },
+      meta: (r) => (r.note ? r.note + ' | ' : '') + fmtDate(r.created_at),
+      defaults: {}, fields: []
+    },
     produk: {
       table: 'products', noun: 'produk',
       title: (r) => r.name + ' (' + rupiah(r.price_idr) + ')',
@@ -168,9 +179,10 @@
   async function load() {
     const sec = SEC[current];
     $('btn-import').hidden = current !== 'soal';
+    $('btn-add').hidden = !!sec.readOnly;
     $('count').textContent = 'Memuat…';
     $('rows').textContent = '';
-    const { data, error } = await sb.from(sec.table).select(current === 'materi' ? '*, material_contents(content, video_path)' : '*').order('created_at', { ascending: false });
+    const { data, error } = await sb.from(sec.table).select(current === 'materi' ? '*, material_contents(content, video_path)' : (sec.select || '*')).order('created_at', { ascending: false });
     if (error) { $('count').textContent = 'Gagal memuat: ' + error.message; return; }
     rows = data.map((r) => {
       if (current !== 'materi') return r;
@@ -196,16 +208,18 @@
       main.append(t, m);
 
       const badge = document.createElement('span');
-      badge.className = 'badge ' + (r.published ? 'on' : 'off');
-      badge.textContent = r.published ? 'Terbit' : 'Draf';
+      const flag = sec.flag || 'published';
+      const on = !!r[flag];
+      badge.className = 'badge ' + (on ? 'on' : 'off');
+      badge.textContent = on ? (sec.onLabel || 'Terbit') : (sec.offLabel || 'Draf');
 
       const acts = document.createElement('div');
       acts.className = 'row-actions';
       acts.append(
-        mini(r.published ? 'Tarik' : 'Terbitkan', () => togglePublish(r)),
-        mini('Ubah', () => openForm(r)),
+        mini(sec.toggle ? sec.toggle[on ? 1 : 0] : (on ? 'Tarik' : 'Terbitkan'), () => togglePublish(r)),
         mini('Hapus', () => remove(r), true)
       );
+      if (!sec.readOnly) acts.insertBefore(mini('Ubah', () => openForm(r)), acts.lastChild);
       if (current === 'tryout') acts.prepend(mini('Susun soal', () => openBuilder(r)));
       if (current === 'produk') acts.prepend(mini('Berikan ke pengguna', async () => {
         const email = prompt('Email akun pengguna yang akan diberi "' + r.name + '":');
@@ -226,7 +240,7 @@
   }
 
   async function togglePublish(r) {
-    const { error } = await sb.from(SEC[current].table).update({ published: !r.published, updated_at: new Date().toISOString() }).eq('id', r.id);
+    const { error } = await sb.from(SEC[current].table).update({ [SEC[current].flag || 'published']: !r[SEC[current].flag || 'published'], updated_at: new Date().toISOString() }).eq('id', r.id);
     if (error) { alert('Gagal: ' + error.message); return; }
     load();
   }
@@ -543,8 +557,10 @@
     title.type = 'text'; title.value = s.title; title.setAttribute('list', 'subtes-list');
     const dur = numInput(s.duration_minutes, 1);
     const brk = numInput(s.break_seconds, 0);
+    const jedaMode = bTryout.mode === 'jeda';
+    if (!jedaMode) { brk.disabled = true; brk.value = ''; brk.placeholder = 'Hanya mode jeda'; brk.title = 'Jeda hanya bisa diisi pada tryout mode jeda'; }
     const head = mk('div', 'b-head');
-    head.append(labeled('Nama subtes', title), labeled('Durasi (menit)', dur), labeled('Jeda setelah subtes (detik)', brk));
+    head.append(labeled('Nama subtes', title), labeled('Durasi (menit)', dur), labeled(jedaMode ? 'Jeda setelah subtes (detik)' : 'Jeda (khusus mode jeda)', brk));
 
     // tersimpan otomatis begitu isian diubah
     const persist = () => {
@@ -552,7 +568,7 @@
       if (!name || Number(dur.value) < 1) {            // isian tidak valid: kembalikan
         title.value = s.title; dur.value = s.duration_minutes; return;
       }
-      const row = { title: name, duration_minutes: Number(dur.value), break_seconds: Math.max(0, Number(brk.value) || 0) };
+      const row = { title: name, duration_minutes: Number(dur.value), break_seconds: jedaMode ? Math.max(0, Number(brk.value) || 0) : s.break_seconds };
       const p = sb.from('tryout_sections').update(row).eq('id', s.id).then(({ error }) => {
         if (error) { alert('Gagal menyimpan subtes: ' + error.message); return; }
         Object.assign(s, row);

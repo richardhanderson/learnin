@@ -378,6 +378,10 @@
     const answers = new Map();
     qs.forEach((q) => { if (q.saved !== null && q.saved !== undefined) answers.set(q.id, q.saved); });
     let idx = 0, done = false, timerHidden = false;
+    const doubtKey = 'learnin_ragu_' + attemptId;
+    const doubt = new Set();
+    try { JSON.parse(localStorage.getItem(doubtKey) || '[]').forEach((id) => doubt.add(id)); } catch (e) { /* abaikan */ }
+    const saveDoubt = () => { try { localStorage.setItem(doubtKey, JSON.stringify([...doubt])); } catch (e) { /* abaikan */ } };
     const dirty = new Set();
     let saveTimer;
 
@@ -388,25 +392,57 @@
     const top = el('header', 'ex-top');
     const row = el('div', 'ex-row');
     const timer = el('span', 'ex-timer');
+    const timerLbl = el('span', 'lbl', 'Sisa waktu ');
+    const timerVal = el('span', 'val');
+    timer.append(timerLbl, timerVal);
     const clockBtn = el('button', 'clock-btn');
     clockBtn.type = 'button';
     clockBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>';
-    const saveState = el('span', 'save-state', '');
-    const fs = el('button', 'btn btn-ghost bar-btn ex-fs', 'Layar penuh');
-    fs.type = 'button';
-    fs.addEventListener('click', () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-    });
+    const saveState = el('small', 'save-state', '');
+    const titleBox = el('div', 'ex-titlebox');
+    titleBox.append(el('strong', 'ex-title', sec.title), saveState);
     const submitTop = el('button', 'btn btn-solid bar-btn ex-submit-top', 'Kumpulkan subtes');
-    row.append(el('strong', 'ex-title', sec.title), timer, clockBtn, saveState, fs);
-    if (mode === 'fleksibel') {
-      const out = el('button', 'btn btn-outline bar-btn', 'Simpan dan keluar');
-      out.type = 'button';
-      out.addEventListener('click', saveExit);
-      row.append(out);
+
+    // menu (tiga garis) di pojok kanan
+    const menuWrap = el('div', 'ex-menuwrap');
+    const menuBtn = el('button', 'menu-btn');
+    menuBtn.type = 'button';
+    menuBtn.setAttribute('aria-haspopup', 'true');
+    menuBtn.setAttribute('aria-expanded', 'false');
+    menuBtn.setAttribute('aria-label', 'Menu');
+    menuBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+    const menu = el('div', 'ex-menu');
+    menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    const closeMenu = () => { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); };
+    const addItem = (label, fn) => {
+      const b = el('button', 'ex-menu-item', label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', () => { closeMenu(); fn(); });
+      menu.append(b);
+    };
+    addItem('Laporkan soal ini', () => reportCurrent());
+    if (mode === 'fleksibel') addItem('Simpan dan keluar', () => saveExit());
+    if (document.documentElement.requestFullscreen) {
+      addItem('Layar penuh', () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(() => {});
+      });
     }
-    row.append(submitTop);
+    menuBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      menu.hidden = !menu.hidden;
+      menuBtn.setAttribute('aria-expanded', String(!menu.hidden));
+    });
+    const onDocClick = (ev) => { if (!menu.contains(ev.target)) closeMenu(); };
+    const onKey = (ev) => { if (ev.key === 'Escape') closeMenu(); };
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKey);
+    cleanups.push(() => { document.removeEventListener('click', onDocClick); document.removeEventListener('keydown', onKey); });
+    menuWrap.append(menuBtn, menu);
+
+    row.append(titleBox, timer, clockBtn, submitTop, menuWrap);
     const navRow = el('div', 'ex-navrow');
     top.append(row, navRow);
 
@@ -416,19 +452,23 @@
     const side = el('aside', 'ex-side');
     const submitSide = el('button', 'btn btn-solid', 'Kumpulkan subtes');
     const navSide = el('div', 'exam-nav');
-    side.append(submitSide, navSide);
+    const legend = el('p', 'legend', 'Biru: sudah dijawab. Kuning: ragu-ragu. Putih: belum dijawab.');
+    side.append(submitSide, navSide, legend);
     body.append(qBox, side);
 
     // --- bar bawah ---
     const bottom = el('footer', 'ex-bottom');
     const prev = el('button', 'btn btn-ghost', 'Sebelumnya');
     const timerMini = el('span', 'ex-timer ex-timer-mini');
+    const doubtBtn = el('button', 'btn doubt-btn', 'Ragu-ragu');
+    const mid = el('div', 'ex-mid');
+    mid.append(timerMini, doubtBtn);
     const rightWrap = el('div', 'ex-right');
     const next = el('button', 'btn btn-solid', 'Berikutnya');
     const submitBottom = el('button', 'btn btn-solid', 'Kumpulkan subtes');
-    [clockBtn, submitTop, submitSide, prev, next, submitBottom].forEach((b) => { b.type = 'button'; });
+    [clockBtn, submitTop, submitSide, prev, next, submitBottom, doubtBtn].forEach((b) => { b.type = 'button'; });
     rightWrap.append(next, submitBottom);
-    bottom.append(prev, timerMini, rightWrap);
+    bottom.append(prev, mid, rightWrap);
     root.append(top, body, bottom);
     view.append(root);
 
@@ -443,7 +483,7 @@
       const r = remaining();
       if (r <= 300) { timerHidden = false; clockBtn.hidden = true; }     // 5 menit terakhir: wajib terlihat
       const text = timerHidden ? '••:••' : clock(r);
-      timer.textContent = 'Sisa waktu ' + text;
+      timerVal.textContent = text;
       timerMini.textContent = text;
       timer.classList.toggle('low', r < 300);
       timerMini.classList.toggle('low', r < 300);
@@ -474,9 +514,9 @@
       [navSide, navRow].forEach((box) => {
         box.textContent = '';
         qs.forEach((q, i) => {
-          const b = el('button', 'nav-n' + (i === idx ? ' cur' : '') + (answers.has(q.id) ? ' ans' : ''), String(i + 1));
+          const b = el('button', 'nav-n' + (i === idx ? ' cur' : '') + (answers.has(q.id) ? ' ans' : '') + (doubt.has(q.id) ? ' doubt' : ''), String(i + 1));
           b.type = 'button';
-          b.setAttribute('aria-label', 'Soal ' + (i + 1) + (answers.has(q.id) ? ', sudah dijawab' : ''));
+          b.setAttribute('aria-label', 'Soal ' + (i + 1) + (answers.has(q.id) ? ', sudah dijawab' : '') + (doubt.has(q.id) ? ', ragu-ragu' : ''));
           b.addEventListener('click', () => { idx = i; draw(); });
           box.append(b);
         });
@@ -521,6 +561,7 @@
       }
       qBox.append(box);
       const last = idx === qs.length - 1;
+      doubtBtn.setAttribute('aria-pressed', String(doubt.has(q.id)));
       prev.disabled = idx === 0;
       next.hidden = last;                      // di soal terakhir, "Berikutnya" diganti "Kumpulkan subtes"
       submitBottom.hidden = !last;
@@ -529,12 +570,52 @@
       window.scrollTo(0, 0);
     }
 
+    // --- laporkan soal ---
+    function reportCurrent() {
+      const q = qs[idx];
+      const dlg = document.createElement('dialog');
+      dlg.className = 'report-dialog';
+      const form = el('form', 'report-form');
+      form.noValidate = true;
+      form.append(el('h2', '', 'Laporkan soal'),
+        el('p', 'hint', 'Soal nomor ' + (idx + 1) + '. Pewaktu tetap berjalan selama kamu menulis laporan.'));
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', 'Jenis masalah');
+      [['salah_ketik', 'Ada salah ketik atau kalimat tidak jelas'], ['kunci_salah', 'Kunci jawaban diduga salah'],
+        ['gambar', 'Gambar tidak muncul atau tidak jelas'], ['lainnya', 'Lainnya']].forEach(([v, l]) => sel.add(new Option(l, v)));
+      const note = document.createElement('textarea');
+      note.rows = 4; note.maxLength = 500; note.placeholder = 'Ceritakan masalahnya (opsional)'; note.setAttribute('aria-label', 'Catatan');
+      const status = el('p', 'hint', '');
+      status.setAttribute('role', 'status');
+      const acts = el('div', 'actions');
+      const cancel = el('button', 'btn btn-ghost', 'Batal'); cancel.type = 'button';
+      const send = el('button', 'btn btn-solid', 'Kirim laporan'); send.type = 'submit';
+      acts.append(cancel, send);
+      form.append(sel, note, status, acts);
+      dlg.append(form);
+      document.body.append(dlg);
+      dlg.addEventListener('close', () => dlg.remove());
+      cancel.addEventListener('click', () => dlg.close());
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        send.disabled = true;
+        status.textContent = 'Mengirim…';
+        try {
+          await rpc('report_question', { p_attempt: attemptId, p_question: q.id, p_reason: sel.value, p_note: note.value.trim() });
+          status.textContent = 'Terima kasih, laporanmu sudah terkirim.';
+          setTimeout(() => dlg.close(), 1200);
+        } catch (e) { status.textContent = msg(e); send.disabled = false; }
+      });
+      dlg.showModal();
+    }
+
     // --- mengumpulkan / menyimpan dan keluar ---
     async function finish(auto) {
       if (done) return;
       if (!auto) {
         const left = qs.filter((q) => !answers.has(q.id)).length;
-        if (!confirm((left ? left + ' soal belum dijawab. ' : '') + 'Kumpulkan subtes ini? Jawaban tidak bisa diubah lagi.')) return;
+        const unsure = qs.filter((q) => doubt.has(q.id)).length;
+        if (!confirm((left ? left + ' soal belum dijawab. ' : '') + (unsure ? unsure + ' soal masih ditandai ragu-ragu. ' : '') + 'Kumpulkan subtes ini? Jawaban tidak bisa diubah lagi.')) return;
       }
       done = true; clearTimers();
       [submitTop, submitSide, submitBottom, prev, next].forEach((b) => { b.disabled = true; });
@@ -569,6 +650,13 @@
       return showState(t, attemptId);
     }
 
+    doubtBtn.addEventListener('click', () => {
+      const id = qs[idx].id;
+      if (doubt.has(id)) doubt.delete(id); else doubt.add(id);
+      saveDoubt();
+      doubtBtn.setAttribute('aria-pressed', String(doubt.has(id)));
+      drawNav();
+    });
     prev.addEventListener('click', () => { idx = Math.max(0, idx - 1); draw(); });
     next.addEventListener('click', () => { idx = Math.min(qs.length - 1, idx + 1); draw(); });
     [submitTop, submitSide, submitBottom].forEach((b) => b.addEventListener('click', () => finish(false)));

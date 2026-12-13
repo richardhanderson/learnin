@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syarat dan Ketentuan – Learnin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="auth-modal.css">
+<link rel="stylesheet" href="belajar.css">
+</head>
+<body data-page="legal">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mine" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-soal" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tryout" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2 M9 2h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-materi" viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z M12 6v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-catatan" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-simpan" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Buka menu samping">
+
+<!-- ===== NAVBAR ATAS ===== -->
+<header class="topbar">
+  <label for="menu-toggle" class="burger" aria-hidden="true"><span></span></label>
+  <a href="index.html" class="brand" aria-label="Learnin – beranda"><img src="assets/logo.png" alt="Learnin Test Prep"></a>
+
+  <nav class="topnav" aria-label="Menu utama">
+    <a href="bank-soal.html">Bank soal</a>
+    <a href="tryout.html" data-locked="Tryout">Tryout<svg class="lock"><use href="#i-lock"/></svg></a>
+    <a href="materi.html">Materi</a>
+    <a href="paket.html">Paket</a>
+  </nav>
+
+  <div class="auth">
+    <a href="#" class="btn btn-ghost" data-auth="masuk">Masuk</a>
+    <a href="#" class="btn btn-solid" data-auth="daftar">Daftar</a>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" aria-label="Menu samping">
+    <nav class="side-main">
+      <a href="index.html" class="side-link"><svg><use href="#i-home"/></svg>Home</a>
+      <a href="bank-soal.html" class="side-link"><svg><use href="#i-soal"/></svg>Bank soal</a>
+      <a href="tryout.html" class="side-link locked" data-locked="Tryout"><svg><use href="#i-tryout"/></svg>Tryout<svg class="lock"><use href="#i-lock"/></svg></a>
+      <a href="tryout-saya.html" class="side-link locked" data-locked="Tryout saya"><svg><use href="#i-mine"/></svg>Tryout saya<svg class="lock"><use href="#i-lock"/></svg></a>
+      <a href="materi.html" class="side-link"><svg><use href="#i-materi"/></svg>Materi</a>
+      <a href="catatan.html" class="side-link"><svg><use href="#i-catatan"/></svg>Catatan</a>
+      <a href="disimpan.html" class="side-link locked" data-locked="Disimpan">
+        <svg><use href="#i-simpan"/></svg>Disimpan
+        <svg class="lock" title="Perlu akun"><use href="#i-lock"/></svg>
+      </a>
+    </nav>
+
+    <div class="side-auth">
+      <p>Masuk untuk menyimpan soal, materi, dan catatanmu.</p>
+      <a href="#" class="btn btn-solid block" data-auth="daftar">Daftar</a>
+      <a href="#" class="btn btn-ghost block" data-auth="masuk">Masuk</a>
+    </div>
+  </aside>
+
+  <!-- ===== KONTEN ===== -->
+  <main class="content">
+    <article class="legal">
+<h1>Syarat dan Ketentuan</h1>
+<p class="meta">Terakhir diperbarui: <span data-site="updated"></span></p>
+<p>Selamat datang di Learnin Test Prep ("Learnin"), layanan belajar online untuk persiapan UTBK-SNBT dan seleksi mandiri yang dioperasikan oleh <span data-site="operator"></span>. Dengan membuat akun atau memakai layanan ini, kamu menyetujui syarat berikut.</p>
+<h2>1. Layanan</h2>
+<p>Learnin menyediakan bank soal, materi, tryout, catatan, dan fitur menyimpan soal atau materi. Sebagian layanan gratis dan sebagian berbayar sesuai keterangan pada halaman Paket dan Harga.</p>
+<h2>2. Akun</h2>
+<ul><li>Kamu wajib memberikan data yang benar dan menjaga kerahasiaan kata sandi.</li>
+<li>Satu akun dipakai oleh satu orang. Akun tidak boleh dibagikan atau dijual.</li>
+<li>Pengguna di bawah 18 tahun sebaiknya didampingi orang tua atau wali.</li>
+<li>Kami dapat menangguhkan atau menutup akun yang melanggar syarat ini.</li></ul>
+<h2>3. Hal yang tidak diperbolehkan</h2>
+<ul><li>Menyalin, merekam, menyebarkan, atau menjual soal, materi, pembahasan, dan video Learnin.</li>
+<li>Mengambil data layanan secara otomatis (scraping) atau mencoba menembus keamanan sistem.</li>
+<li>Berbagi akses berbayar kepada orang lain atau berbuat curang pada tryout.</li>
+<li>Menulis atau mengunggah konten yang melanggar hukum, hak pihak lain, atau bersifat menyerang.</li></ul>
+<h2>4. Hak kekayaan intelektual</h2>
+<p>Seluruh soal, materi, pembahasan, video, dan tampilan Learnin adalah milik Learnin atau pemberi lisensinya. Kamu mendapat hak terbatas, tidak eksklusif, dan tidak dapat dipindahtangankan untuk memakainya demi belajar pribadi. Catatan dan gambar yang kamu buat sendiri tetap milikmu.</p>
+<h2>5. Token</h2>
+<ul><li>Token dipakai untuk memulai tryout tertentu, sebanyak yang tertera pada halaman tryout tersebut.</li>
+<li>Token berlaku untuk musim (tahun ajaran) tertentu sampai tanggal berakhir yang tertera pada paket. Setelah itu token hangus. Token musim lain tidak dapat dipakai pada musim yang berbeda.</li>
+<li>Token tidak dapat diuangkan, dipindahtangankan, atau digabung antarmusim.</li>
+<li>Token terpotong saat tryout dimulai. Melanjutkan tryout yang sudah dimulai tidak memotong token lagi.</li></ul>
+<h2>6. Akses video dan materi berbayar</h2>
+<p>Akses berlaku selama jangka waktu yang tertera pada paket dan berakhir otomatis setelahnya. Akses hanya untuk penggunaan pribadi dan tidak boleh direkam atau disebarkan.</p>
+<h2>7. Tryout</h2>
+<ul><li>Pewaktu dijalankan oleh sistem. Pada mode langsung dan jeda, pewaktu tidak dapat dihentikan. Pada mode fleksibel, pewaktu dapat dijeda lewat tombol "Simpan dan keluar".</li>
+<li>Penilaian dilakukan otomatis. Skor dan hasil adalah alat latihan dan tidak menjamin hasil seleksi yang sebenarnya.</li>
+<li>Pembahasan dibuka setelah semua subtes dalam satu paket tryout selesai dikerjakan.</li>
+<li>Kami dapat memperbaiki soal atau kunci jawaban bila ditemukan kesalahan.</li></ul>
+<h2>8. Harga dan pembayaran</h2>
+<p>Semua harga dalam Rupiah dan ditampilkan sebelum pembayaran. Pembayaran diproses oleh penyedia pembayaran pihak ketiga (Midtrans) dengan metode yang tersedia saat checkout. Token atau akses diberikan otomatis setelah pembayaran terkonfirmasi. Produk yang dijual berupa layanan digital, tidak ada pengiriman barang fisik.</p>
+<h2>9. Pengembalian dana</h2>
+<p>Ketentuan pengembalian dana ada pada <a href="pengembalian.html">Kebijakan Pengembalian Dana</a>.</p>
+<h2>10. Ketersediaan layanan</h2>
+<p>Kami berusaha menjaga layanan tetap berjalan, tetapi tidak dapat menjamin layanan bebas gangguan. Pemeliharaan dapat dilakukan sewaktu-waktu. Bila gangguan di pihak kami memengaruhi tryout yang berjalan, berlaku Kebijakan Pengembalian Dana.</p>
+<h2>11. Batasan tanggung jawab</h2>
+<p>Sejauh diizinkan hukum, Learnin tidak bertanggung jawab atas kerugian tidak langsung, seperti hasil seleksi, yang timbul dari pemakaian layanan. Ketentuan ini tidak menghapus hak konsumen yang dijamin peraturan perundang-undangan.</p>
+<h2>12. Perubahan syarat</h2>
+<p>Syarat ini dapat diubah. Perubahan penting akan diumumkan di website. Dengan terus memakai layanan setelah perubahan berlaku, kamu dianggap menyetujuinya.</p>
+<h2>13. Hukum yang berlaku</h2>
+<p>Syarat ini tunduk pada hukum Republik Indonesia. Perselisihan diselesaikan lebih dulu secara musyawarah.</p>
+<h2>14. Kontak</h2>
+<p>Pertanyaan tentang syarat ini dapat dikirim ke <span data-site="email"></span>. Informasi lengkap ada di halaman <a href="kontak.html">Kontak</a>.</p>
+    </article>
+    <footer class="site-foot">
+      <nav aria-label="Informasi">
+        <a href="paket.html">Paket dan Harga</a>
+        <a href="syarat.html">Syarat dan Ketentuan</a>
+        <a href="privasi.html">Kebijakan Privasi</a>
+        <a href="pengembalian.html">Pengembalian Dana</a>
+        <a href="kontak.html">Kontak</a>
+      </nav>
+      <p>© 2026 Learnin Test Prep</p>
+    </footer>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js"></script>
+<script src="auth-modal.js"></script>
+<script src="belajar.js"></script>
+<script src="site-config.js"></script>
+</body>
+</html>

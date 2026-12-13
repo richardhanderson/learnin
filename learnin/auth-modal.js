@@ -39,6 +39,7 @@
           <label>Email<input type="email" required autocomplete="email" placeholder="nama@email.com"></label>
           <label>Kata sandi<input type="password" required minlength="6" autocomplete="new-password" placeholder="Minimal 6 karakter"></label>
           <p class="auth-msg" role="alert" hidden></p>
+          <p class="auth-terms">Dengan mendaftar, kamu menyetujui <a href="syarat.html" target="_blank" rel="noopener">Syarat dan Ketentuan</a> dan <a href="privasi.html" target="_blank" rel="noopener">Kebijakan Privasi</a>.</p>
           <button type="submit" class="btn btn-solid btn-lg block">Buat akun</button>
         </form>
 

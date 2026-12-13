@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kebijakan Privasi – Learnin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="auth-modal.css">
+<link rel="stylesheet" href="belajar.css">
+</head>
+<body data-page="legal">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mine" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-soal" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tryout" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2 M9 2h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-materi" viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z M12 6v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-catatan" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-simpan" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Buka menu samping">
+
+<!-- ===== NAVBAR ATAS ===== -->
+<header class="topbar">
+  <label for="menu-toggle" class="burger" aria-hidden="true"><span></span></label>
+  <a href="index.html" class="brand" aria-label="Learnin – beranda"><img src="assets/logo.png" alt="Learnin Test Prep"></a>
+
+  <nav class="topnav" aria-label="Menu utama">
+    <a href="bank-soal.html">Bank soal</a>
+    <a href="tryout.html" data-locked="Tryout">Tryout<svg class="lock"><use href="#i-lock"/></svg></a>
+    <a href="materi.html">Materi</a>
+    <a href="paket.html">Paket</a>
+  </nav>
+
+  <div class="auth">
+    <a href="#" class="btn btn-ghost" data-auth="masuk">Masuk</a>
+    <a href="#" class="btn btn-solid" data-auth="daftar">Daftar</a>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" aria-label="Menu samping">
+    <nav class="side-main">
+      <a href="index.html" class="side-link"><svg><use href="#i-home"/></svg>Home</a>
+      <a href="bank-soal.html" class="side-link"><svg><use href="#i-soal"/></svg>Bank soal</a>
+      <a href="tryout.html" class="side-link locked" data-locked="Tryout"><svg><use href="#i-tryout"/></svg>Tryout<svg class="lock"><use href="#i-lock"/></svg></a>
+      <a href="tryout-saya.html" class="side-link locked" data-locked="Tryout saya"><svg><use href="#i-mine"/></svg>Tryout saya<svg class="lock"><use href="#i-lock"/></svg></a>
+      <a href="materi.html" class="side-link"><svg><use href="#i-materi"/></svg>Materi</a>
+      <a href="catatan.html" class="side-link"><svg><use href="#i-catatan"/></svg>Catatan</a>
+      <a href="disimpan.html" class="side-link locked" data-locked="Disimpan">
+        <svg><use href="#i-simpan"/></svg>Disimpan
+        <svg class="lock" title="Perlu akun"><use href="#i-lock"/></svg>
+      </a>
+    </nav>
+
+    <div class="side-auth">
+      <p>Masuk untuk menyimpan soal, materi, dan catatanmu.</p>
+      <a href="#" class="btn btn-solid block" data-auth="daftar">Daftar</a>
+      <a href="#" class="btn btn-ghost block" data-auth="masuk">Masuk</a>
+    </div>
+  </aside>
+
+  <!-- ===== KONTEN ===== -->
+  <main class="content">
+    <article class="legal">
+<h1>Kebijakan Privasi</h1>
+<p class="meta">Terakhir diperbarui: <span data-site="updated"></span></p>
+<p>Kebijakan ini menjelaskan data apa yang dikumpulkan Learnin Test Prep, yang dioperasikan oleh <span data-site="operator"></span>, dan bagaimana data itu dipakai.</p>
+<h2>1. Data yang kami kumpulkan</h2>
+<ul><li><strong>Akun:</strong> nama dan alamat email. Kata sandi disimpan terenkripsi oleh sistem autentikasi, bukan dalam bentuk asli.</li>
+<li><strong>Aktivitas belajar:</strong> jawaban dan skor tryout, soal dan materi yang disimpan, catatan, gambar yang kamu unggah di catatan, laporan soal yang kamu kirim, serta riwayat token dan akses.</li>
+<li><strong>Pembelian:</strong> nomor pesanan, paket yang dibeli, jumlah, dan status pembayaran. Rincian metode bayar (nomor kartu, e-wallet, rekening) diproses penyedia pembayaran dan tidak disimpan di sistem Learnin.</li>
+<li><strong>Data teknis:</strong> jenis peramban dan perangkat serta catatan akses yang dibutuhkan untuk keamanan.</li></ul>
+<h2>2. Untuk apa data dipakai</h2>
+<p>Menjalankan layanan (login, menyimpan progres, menilai tryout), memproses pembayaran dan memberikan akses yang dibeli, memberi bantuan pelanggan, menjaga keamanan dan mencegah penyalahgunaan, serta memperbaiki kualitas soal dan materi.</p>
+<h2>3. Pihak ketiga yang membantu kami</h2>
+<ul><li>Penyedia pembayaran: Midtrans, untuk memproses transaksi.</li>
+<li>Penyedia infrastruktur: Supabase (basis data, autentikasi, penyimpanan berkas) dan Vercel (hosting). Server penyedia dapat berada di luar Indonesia.</li>
+<li>Google Fonts, untuk memuat huruf pada halaman.</li></ul>
+<p>Kami tidak menjual data pribadimu.</p>
+<h2>4. Penyimpanan di peramban</h2>
+<p>Learnin memakai penyimpanan lokal peramban untuk menjaga sesi login dan menyimpan tanda ragu-ragu pada tryout. Kami tidak memakai pelacak iklan.</p>
+<h2>5. Lama penyimpanan</h2>
+<p>Data disimpan selama akunmu aktif. Setelah akun dihapus, data pribadi dihapus atau dianonimkan dalam waktu yang wajar, kecuali catatan transaksi yang perlu disimpan sesuai ketentuan yang berlaku.</p>
+<h2>6. Hak kamu</h2>
+<p>Kamu dapat meminta akses, koreksi, atau penghapusan data dan akunmu, serta menarik persetujuan, dengan menghubungi <span data-site="email"></span>. Kami berusaha membalas dalam <span data-site="responseDays"></span> hari kerja. Pengelolaan data pribadi kami upayakan sesuai peraturan yang berlaku di Indonesia, termasuk Undang-Undang Pelindungan Data Pribadi.</p>
+<h2>7. Keamanan</h2>
+<p>Akses ke data dibatasi per akun, dan koneksi memakai HTTPS. Tidak ada sistem yang sepenuhnya bebas risiko, jadi jaga kerahasiaan kata sandimu.</p>
+<h2>8. Pengguna di bawah umur</h2>
+<p>Layanan ini ditujukan bagi pelajar. Pengguna di bawah 18 tahun sebaiknya mendaftar dengan sepengetahuan orang tua atau wali.</p>
+<h2>9. Perubahan dan kontak</h2>
+<p>Kebijakan ini dapat diperbarui, dan tanggal pembaruan tertera di bagian atas. Pertanyaan dapat dikirim ke <span data-site="email"></span>.</p>
+    </article>
+    <footer class="site-foot">
+      <nav aria-label="Informasi">
+        <a href="paket.html">Paket dan Harga</a>
+        <a href="syarat.html">Syarat dan Ketentuan</a>
+        <a href="privasi.html">Kebijakan Privasi</a>
+        <a href="pengembalian.html">Pengembalian Dana</a>
+        <a href="kontak.html">Kontak</a>
+      </nav>
+      <p>© 2026 Learnin Test Prep</p>
+    </footer>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js"></script>
+<script src="auth-modal.js"></script>
+<script src="belajar.js"></script>
+<script src="site-config.js"></script>
+</body>
+</html>
