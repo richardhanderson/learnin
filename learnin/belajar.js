@@ -216,18 +216,54 @@
       img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';
       card.append(img);
     }
-    card.append(el('p', 'type-hint', HINT[type]), box, actions, feedback, explainBox);
+    card.append(el('p', 'type-hint', HINT[type]), box, actions, feedback, explainBox, el('small', 'qcode', 'Kode soal: ' + r.code));
     card.append(saveButton('soal', r.id));
     return card;
   }
 
 
+  // ===================== FILTER BERTINGKAT: Subtes > Topik > Subtopik =====================
+  function buildFilters(box, fetchFacets, onChange, initial) {
+    const cs = makeCombo('Subtes', 'Semua subtes');
+    const ct = makeCombo('Topik', 'Pilih subtes dulu');
+    const cu = makeCombo('Subtopik', 'Pilih topik dulu');
+    box.append(cs.el, ct.el, cu.el);
+    cs.setOptions(SUBTES);
+    ct.setEnabled(false); cu.setEnabled(false);
+    const state = { subtest: '', topic: '', subtopic: '' };
+    let facets = [];
+    const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+
+    async function pickSubtest(v) {
+      state.subtest = v; state.topic = ''; state.subtopic = '';
+      ct.clear(); cu.clear(); cu.setOptions([]); cu.setEnabled(false);
+      if (v) {
+        ct.setEnabled(true); ct.setOptions([]);
+        facets = await fetchFacets(v);
+        ct.setOptions(uniq(facets.map((x) => x.topic)));
+      } else { facets = []; ct.setOptions([]); ct.setEnabled(false); }
+      return onChange({ ...state });
+    }
+    cs.onChange = pickSubtest;
+    ct.onChange = (v) => {
+      state.topic = v; state.subtopic = ''; cu.clear();
+      if (v) { cu.setEnabled(true); cu.setOptions(uniq(facets.filter((x) => x.topic === v).map((x) => x.subtopic))); }
+      else { cu.setEnabled(false); cu.setOptions([]); }
+      return onChange({ ...state });
+    };
+    cu.onChange = (v) => { state.subtopic = v; return onChange({ ...state }); };
+    return { start() { if (initial) { cs.setValue(initial); return pickSubtest(initial); } return onChange({ ...state }); } };
+  }
+
   // ===================== BANK SOAL =====================
   function initSoal() {
     const PAGE = 20;
-    const fromUrl = new URLSearchParams(location.search).get('subtes');
-    let subtes = SUBTES.includes(fromUrl) ? fromUrl : 'all';
-    let term = '', loaded = 0, total = 0, token = 0;
+    const params = new URLSearchParams(location.search);
+    const fromUrl = params.get('subtes');
+    let f = { subtest: '', topic: '', subtopic: '' };
+    let term = cleanTerm(params.get('cari') || '');
+    let loaded = 0, total = 0, token = 0;
+    if (term) $('search').value = term;
 
     async function load(reset) {
       if (reset) { loaded = 0; $('list').textContent = ''; }
@@ -235,8 +271,10 @@
       $('info').textContent = 'Memuat soal…';
       let req = sb.from('questions').select('*', { count: 'exact' }).eq('published', true).eq('bank', true)
         .order('created_at', { ascending: true }).range(loaded, loaded + PAGE - 1);
-      if (subtes !== 'all') req = req.eq('subtest', subtes);
-      if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%,subtopic.ilike.%' + term + '%');
+      if (f.subtest) req = req.eq('subtest', f.subtest);
+      if (f.topic) req = req.eq('topic', f.topic);
+      if (f.subtopic) req = req.eq('subtopic', f.subtopic);
+      if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%,subtopic.ilike.%' + term + '%,code.ilike.%' + term + '%');
       const { data, error, count } = await req;
       if (my !== token) return;
       if (error) { $('info').textContent = 'Gagal memuat soal. Coba muat ulang halaman.'; return; }
@@ -247,11 +285,14 @@
       $('info').textContent = total ? total + ' soal' : 'Belum ada soal untuk pilihan ini.';
     }
 
-    const pick = (v) => { subtes = v; renderChips(subtes, pick); load(true); };
-    renderChips(subtes, pick);
+    const facets = async (s) => {
+      const { data } = await sb.from('questions').select('topic, subtopic').eq('published', true).eq('bank', true).eq('subtest', s).limit(3000);
+      return data || [];
+    };
+    const filters = buildFilters($('filters'), facets, (st) => { f = st; return load(true); }, SUBTES.includes(fromUrl) ? fromUrl : '');
     $('search').addEventListener('input', debounce(() => { term = cleanTerm($('search').value); load(true); }, 300));
     $('more').addEventListener('click', () => load(false));
-    load(true);
+    filters.start();
   }
 
   // ===================== MATERI =====================
@@ -281,10 +322,9 @@
   }
 
   function initMateri() {
-    let subtes = 'all', term = '', items = [], token = 0, lastUid;
+    let f = { subtest: '', topic: '', subtopic: '' }, term = '', items = [], token = 0, lastUid;
     const SEL = '*, material_contents(content, video_path)';
     const fromUrl = new URLSearchParams(location.search).get('subtes');
-    if (SUBTES.includes(fromUrl)) subtes = fromUrl;
 
     // isi materi hanya ada kalau siswa berhak membacanya (gratis atau sudah dibeli)
     const flat = (m) => {
@@ -296,8 +336,10 @@
       const my = ++token;
       $('info').textContent = 'Memuat materi…';
       let req = sb.from('materials').select(SEL).eq('published', true).order('created_at', { ascending: true }).limit(200);
-      if (subtes !== 'all') req = req.eq('subtest', subtes);
-      if (term) req = req.or('title.ilike.%' + term + '%,topic.ilike.%' + term + '%');
+      if (f.subtest) req = req.eq('subtest', f.subtest);
+      if (f.topic) req = req.eq('topic', f.topic);
+      if (f.subtopic) req = req.eq('subtopic', f.subtopic);
+      if (term) req = req.or('title.ilike.%' + term + '%,topic.ilike.%' + term + '%,subtopic.ilike.%' + term + '%');
       const { data, error } = await req;
       if (my !== token) return;
       if (error) { $('info').textContent = 'Gagal memuat materi. Coba muat ulang halaman.'; return; }
@@ -315,6 +357,7 @@
         const meta = el('div', 'qmeta');
         meta.append(el('span', 'tag', m.subtest));
         if (m.topic) meta.append(el('span', 'tag', m.topic));
+        if (m.subtopic) meta.append(el('span', 'tag', m.subtopic));
         if (m.access === 'berbayar') meta.append(el('span', 'tag paid', 'Berbayar'));
         if (m.video_path) meta.append(el('span', 'tag', 'Video'));
         const preview = m.locked ? 'Materi berbayar. Buka untuk melihat isinya.' : plain(m.content);
@@ -376,12 +419,15 @@
       window.scrollTo(0, 0);
     }
 
-    const pick = (v) => { subtes = v; renderChips(subtes, pick); load(); };
-    renderChips(subtes, pick);
+    const facets = async (s) => {
+      const { data } = await sb.from('materials').select('topic, subtopic').eq('published', true).eq('subtest', s).limit(1000);
+      return data || [];
+    };
+    const filters = buildFilters($('filters'), facets, (st) => { f = st; return load(); }, SUBTES.includes(fromUrl) ? fromUrl : '');
     $('search').addEventListener('input', debounce(() => { term = cleanTerm($('search').value); load(); }, 300));
     $('back').addEventListener('click', () => { location.hash = ''; });
     window.addEventListener('hashchange', showFromHash);
-    load().then(showFromHash);
+    filters.start().then(showFromHash);
     // setelah masuk/keluar, hak baca bisa berubah: muat ulang
     sb.auth.onAuthStateChange((_e, session) => {
       const uid = session && session.user ? session.user.id : null;

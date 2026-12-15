@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="auth-modal.css">
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
 
@@ -69,6 +70,7 @@
   <!-- ===== KONTEN ===== -->
   <main class="content">
 
+    <div class="guest-only" id="landing">
     <section class="hero">
       <div class="hero-text">
         <h1>Latihan UTBK yang bikin kamu <span class="dot-i">siap</span>, bukan cemas.</h1>
@@ -125,6 +127,43 @@
         <a href="bank-soal.html?subtes=Penalaran%20Matematika">Penalaran Matematika</a>
       </div>
     </section>
+    </div>
+
+    <div class="user-only" id="dash">
+      <h1 class="page-title" id="dash-title">Dashboard</h1>
+      <div class="dash-grid">
+        <section class="dcard dwide" aria-labelledby="d-h-akun">
+          <h2 id="d-h-akun">Akun saya</h2>
+          <div id="d-stats" class="stats"></div>
+        </section>
+        <section class="dcard dwide" aria-labelledby="d-h-cari">
+          <h2 id="d-h-cari">Pencarian</h2>
+          <form id="d-search" class="d-search" role="search">
+            <input type="search" id="d-q" class="search" placeholder="Cari soal, materi, atau tryout" aria-label="Cari soal, materi, atau tryout" autocomplete="off">
+            <button type="submit" class="btn btn-solid">Cari</button>
+          </form>
+          <div id="d-results"></div>
+        </section>
+        <section class="dcard" aria-labelledby="d-h-grafik">
+          <h2 id="d-h-grafik">Grafik progress</h2>
+          <div id="d-chart"></div>
+          <div id="d-bars"></div>
+        </section>
+        <section class="dcard" aria-labelledby="d-h-kal">
+          <h2 id="d-h-kal">Kalender tryout</h2>
+          <div id="d-cal"></div>
+        </section>
+        <section class="dcard" aria-labelledby="d-h-riwayat">
+          <h2 id="d-h-riwayat">Riwayat</h2>
+          <div id="d-history"></div>
+        </section>
+        <section class="dcard" aria-labelledby="d-h-reko">
+          <h2 id="d-h-reko">Rekomendasi</h2>
+          <div id="d-reco"></div>
+        </section>
+      </div>
+    </div>
+
 
     
       <footer class="site-foot">
@@ -143,5 +182,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>

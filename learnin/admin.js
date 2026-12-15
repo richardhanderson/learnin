@@ -57,11 +57,11 @@
   const SEC = {
     soal: {
       table: 'questions', noun: 'soal',
-      title: (r) => plain(r.question).slice(0, 110) || '(soal kosong)',
+      title: (r) => '[' + r.code + '] ' + (plain(r.question).slice(0, 100) || '(soal kosong)'),
       meta: (r) => [r.subtest, r.topic, r.subtopic, 'tingkat ' + r.difficulty + '/10', QTYPE[r.qtype] || 'pilihan ganda', r.bank === false ? 'khusus tryout' : ''].filter(Boolean).join(', '),
       defaults: { difficulty: 5, published: false, qtype: 'pilihan_ganda', bank: true },
       fields: [
-        { k: 'subtest', l: 'Subtes', t: 'select', opts: SUBTES, req: 1 },
+        { k: 'subtest', l: 'Subtes (pilih atau ketik)', t: 'combo', list: 'subtes-list', req: 1 },
         { k: 'topic', l: 'Topik', t: 'text' },
         { k: 'subtopic', l: 'Subtopik', t: 'text' },
         { k: 'difficulty', l: 'Tingkat kesulitan (1 = sangat mudah, 10 = sangat sulit)', t: 'number', max: 10 },
@@ -77,11 +77,12 @@
     materi: {
       table: 'materials', noun: 'materi',
       title: (r) => r.title,
-      meta: (r) => [r.subtest, r.topic, r.access === 'berbayar' ? 'berbayar' : 'gratis'].filter(Boolean).join(', '),
+      meta: (r) => [r.subtest, r.topic, r.subtopic, r.access === 'berbayar' ? 'berbayar' : 'gratis'].filter(Boolean).join(', '),
       defaults: { published: false, access: 'gratis' },
       fields: [
-        { k: 'subtest', l: 'Subtes', t: 'select', opts: SUBTES, req: 1 },
-        { k: 'topic', l: 'Topik / subbab', t: 'text' },
+        { k: 'subtest', l: 'Subtes (pilih atau ketik)', t: 'combo', list: 'subtes-list', req: 1 },
+        { k: 'topic', l: 'Topik', t: 'text' },
+        { k: 'subtopic', l: 'Subtopik', t: 'text' },
         { k: 'title', l: 'Judul materi', t: 'text', req: 1 },
         { k: 'access', l: 'Akses', t: 'select', opts: ['gratis', 'berbayar'] },
         { k: 'content', l: 'Isi materi', t: 'rich' },
@@ -108,11 +109,11 @@
     },
     laporan: {
       table: 'question_reports', noun: 'laporan', readOnly: true, flag: 'resolved',
-      select: '*, questions(question, subtest)',
+      select: '*, questions(question, subtest, code)',
       onLabel: 'Selesai', offLabel: 'Baru', toggle: ['Tandai selesai', 'Buka lagi'],
       title: (r) => {
         const q = Array.isArray(r.questions) ? r.questions[0] : r.questions;
-        return ({ salah_ketik: 'Salah ketik', kunci_salah: 'Kunci jawaban', gambar: 'Gambar', lainnya: 'Lainnya' }[r.reason] || r.reason) + ': ' + (q ? plain(q.question).slice(0, 80) : '(soal terhapus)');
+        return ({ salah_ketik: 'Salah ketik', kunci_salah: 'Kunci jawaban', gambar: 'Gambar', lainnya: 'Lainnya' }[r.reason] || r.reason) + ': ' + (q ? '[' + q.code + '] ' + plain(q.question).slice(0, 70) : '(soal terhapus)');
       },
       meta: (r) => (r.note ? r.note + ' | ' : '') + fmtDate(r.created_at),
       defaults: {}, fields: []
@@ -402,7 +403,11 @@
     }
 
     let inp;
-    if (f.t === 'select') {
+    if (f.t === 'combo') {
+      inp = document.createElement('input');
+      inp.type = 'text'; inp.setAttribute('list', f.list); inp.autocomplete = 'off'; inp.placeholder = 'Pilih atau ketik';
+      inp.value = v || '';
+    } else if (f.t === 'select') {
       inp = document.createElement('select');
       const list = typeof f.opts === 'function' ? f.opts() : f.opts;
       if (f.req) inp.add(new Option('Pilih…', ''));
@@ -464,7 +469,10 @@
       else if (f.t === 'rich') val = cleanRich(el.innerHTML);
       else if (f.t === 'datetime') val = el.value ? new Date(el.value).toISOString() : null;
       else if (f.t === 'number') val = el.value === '' ? null : Number(el.value);
-      else val = el.value.trim();
+      else if (f.t === 'combo') {
+        val = SUBTES.find((s) => s.toLowerCase() === el.value.trim().toLowerCase()) || '';
+        if (!val) return { err: 'Subtes harus salah satu dari pilihan. Pilih dari daftar atau ketik namanya dengan benar.' };
+      } else val = el.value.trim();
       if (f.nullable && val === '') val = null;
       if (f.req && (val === '' || val === null)) return { err: 'Kolom "' + f.l + '" wajib diisi.' };
       out[f.k] = val;

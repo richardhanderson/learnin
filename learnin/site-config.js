@@ -1,14 +1,14 @@
 // Isi data usahamu DI SINI SAJA. Halaman Syarat, Privasi, Pengembalian Dana, dan Kontak
 // otomatis memakai nilai ini. Bagian yang masih kosong tampil dengan latar kuning di halaman.
 window.SITE = {
-  operator: 'Richard',      // nama pemilik atau badan usaha, mis. "Budi Santoso" atau "CV Contoh Belajar"
-  email: 'learninidutbk@gmail.com',         // email layanan pelanggan
-  whatsapp: '0855-26000-800',      // opsional, mis. "0812-3456-7890" (biarkan kosong bila tidak ada)
-  address: 'JL. DR. Soeparno No.123',       // alamat usaha / domisili
+  operator: '',      // nama pemilik atau badan usaha, mis. "Budi Santoso" atau "CV Contoh Belajar"
+  email: '',         // email layanan pelanggan
+  whatsapp: '',      // opsional, mis. "0812-3456-7890" (biarkan kosong bila tidak ada)
+  address: '',       // alamat usaha / domisili
   hours: 'Senin sampai Jumat, pukul 09.00 sampai 17.00 WIB',
   responseDays: '3', // balasan paling lambat (hari kerja)
   refundDays: '7',   // batas waktu permintaan pengembalian untuk salah beli (hari)
-  updated: '13 Desember 2026'        // tanggal terakhir halaman legal diperbarui, mis. "1 Januari 2027"
+  updated: ''        // tanggal terakhir halaman legal diperbarui, mis. "1 Januari 2027"
 };
 (function () {
   function fill() {
