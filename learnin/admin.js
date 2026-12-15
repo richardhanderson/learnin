@@ -150,6 +150,10 @@
   };
 
   let current = 'soal', rows = [], editing = null, lastUid = undefined;
+  const selected = new Set();       // baris yang dicentang di daftar
+  let shownList = [];
+  const pickSel = new Map();        // soal yang dicentang di pencarian soal tryout
+  let dlgSnap = '';
 
   // ===== Akses: harus login dan role admin =====
   function gate(msg, withLogin) {
@@ -179,6 +183,7 @@
   // ===== Daftar =====
   async function load() {
     const sec = SEC[current];
+    selected.clear();
     $('btn-import').hidden = current !== 'soal';
     $('btn-add').hidden = !!sec.readOnly;
     $('count').textContent = 'Memuat…';
@@ -199,9 +204,14 @@
     const list = rows.filter((r) => !q || (sec.title(r) + ' ' + sec.meta(r)).toLowerCase().includes(q));
     $('count').textContent = list.length + ' ' + sec.noun + (q ? ' cocok' : '');
     $('rows').textContent = '';
+    shownList = list;
     list.forEach((r) => {
       const row = document.createElement('div');
       row.className = 'row';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.className = 'row-cb'; cb.checked = selected.has(r.id);
+      cb.setAttribute('aria-label', 'Pilih ' + sec.title(r));
+      cb.addEventListener('change', () => { if (cb.checked) selected.add(r.id); else selected.delete(r.id); syncBulk(); });
       const main = document.createElement('div');
       main.className = 'row-main';
       const t = document.createElement('strong'); t.textContent = sec.title(r);
@@ -228,9 +238,74 @@
         const { error } = await sb.rpc('admin_grant_product', { p_email: email.trim(), p_product: r.id });
         alert(error ? 'Gagal: ' + error.message : 'Berhasil. Isi paket sudah masuk ke akun itu.');
       }));
-      row.append(main, badge, acts);
+      row.append(cb, main, badge, acts);
       $('rows').append(row);
     });
+    syncBulk();
+  }
+
+  // ===== Notifikasi kecil =====
+  let toastTimer;
+  function toast(text, bad) {
+    const t = $('toast');
+    t.textContent = text;
+    t.className = 'toast' + (bad ? ' bad' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+  const friendlyDeleteError = (e) => (e.code === '23503'
+    ? 'Tidak bisa dihapus karena masih dipakai (misalnya soal yang ada di tryout, atau produk yang sudah punya pesanan).'
+    : 'Gagal: ' + e.message);
+
+  // ===== Aksi massal dengan kotak centang =====
+  function syncBulk() {
+    const sec = SEC[current];
+    $('bulk').hidden = !shownList.length;
+    const all = $('bulk-all');
+    all.checked = shownList.length > 0 && shownList.every((r) => selected.has(r.id));
+    all.indeterminate = selected.size > 0 && !all.checked;
+    $('bulk-count').textContent = selected.size ? selected.size + ' ' + sec.noun + ' dipilih' : 'Centang untuk aksi massal';
+    ['bulk-pub', 'bulk-unpub', 'bulk-del'].forEach((id) => { $(id).hidden = !selected.size; });
+    $('bulk-pub').textContent = sec.toggle ? sec.toggle[0] : 'Terbitkan';
+    $('bulk-unpub').textContent = sec.toggle ? sec.toggle[1] : 'Tarik';
+  }
+
+  async function bulkSet(value) {
+    const sec = SEC[current];
+    const ids = [...selected];
+    if (!ids.length) return;
+    const verb = (sec.toggle ? sec.toggle[value ? 0 : 1] : (value ? 'Terbitkan' : 'Tarik')).toLowerCase();
+    if (!confirm('Apakah Anda yakin ingin ' + verb + ' ' + ids.length + ' ' + sec.noun + ' ini?')) return;
+    const { error } = await sb.from(sec.table).update({ [sec.flag || 'published']: value, updated_at: new Date().toISOString() }).in('id', ids);
+    if (error) { toast('Gagal: ' + error.message, true); return; }
+    toast(ids.length + ' ' + sec.noun + ' berhasil diperbarui.');
+    load();
+  }
+
+  async function bulkDelete() {
+    const sec = SEC[current];
+    const ids = [...selected];
+    if (!ids.length) return;
+    if (!confirm('Apakah Anda yakin ingin menghapus ' + ids.length + ' ' + sec.noun + ' ini? Tindakan ini tidak bisa dibatalkan.')) return;
+    const { error } = await sb.from(sec.table).delete().in('id', ids);
+    if (error) { toast(friendlyDeleteError(error), true); return; }
+    toast(ids.length + ' ' + sec.noun + ' berhasil dihapus.');
+    load();
+  }
+
+  // ===== Keluar dari formulir dengan klik area gelap =====
+  function snapshot() {
+    const f = $('fields');
+    const vals = [...f.querySelectorAll('input, select, textarea')].map((e) => (e.type === 'checkbox' || e.type === 'radio') ? e.checked : (e.type === 'file' ? '' : e.value));
+    const rich = [...f.querySelectorAll('.rich-edit')].map((e) => e.innerHTML);
+    const holders = [...f.querySelectorAll('[data-value]')].map((e) => e.dataset.value);
+    return JSON.stringify([vals, rich, holders]);
+  }
+  const formDirty = () => snapshot() !== dlgSnap;
+  function tryCloseForm() {
+    if (!formDirty()) { $('dlg').close(); return; }
+    if (!$('leave').open) $('leave').showModal();
   }
 
   function mini(label, fn, danger) {
@@ -249,7 +324,8 @@
   async function remove(r) {
     if (!confirm('Hapus "' + SEC[current].title(r) + '"? Tindakan ini tidak bisa dibatalkan.')) return;
     const { error } = await sb.from(SEC[current].table).delete().eq('id', r.id);
-    if (error) { alert('Gagal: ' + error.message); return; }
+    if (error) { toast(friendlyDeleteError(error), true); return; }
+    toast('Berhasil dihapus.');
     load();
   }
 
@@ -436,6 +512,7 @@
     sec.fields.forEach((f) => $('fields').append(buildField(f, row)));
     $('f-msg').hidden = true;
     $('dlg').showModal();
+    dlgSnap = snapshot();
   }
 
   function formError(text) { $('f-msg').textContent = text; $('f-msg').hidden = false; }
@@ -549,7 +626,7 @@
     const secs = sr.data;
     const byTq = {};
     if (secs.length) {
-      const qr = await sb.from('tryout_questions').select('section_id, position, questions(id, question, qtype, bank)')
+      const qr = await sb.from('tryout_questions').select('section_id, position, questions(id, question, qtype, bank, difficulty)')
         .in('section_id', secs.map((s) => s.id)).order('position');
       if (qr.error) { box.textContent = 'Gagal memuat soal: ' + qr.error.message; return; }
       qr.data.forEach((r) => { (byTq[r.section_id] = byTq[r.section_id] || []).push(r); });
@@ -616,15 +693,46 @@
       list.append(li);
     });
 
-    card.append(head, mk('p', 'hint', rows.length + ' soal'), list, acts);
+    const maxQ = Scoring.maxQuestions(s.title);
+    card.append(head, mk('p', 'hint', rows.length + (maxQ ? ' dari maksimal ' + maxQ : '') + ' soal'), list, levelBox(s, rows, maxQ), acts);
     if (openPicker === s.id) card.append(buildPicker(s, rows));
     return card;
   }
 
+  // Estimasi pembagian soal per level (pola tabel skor 30 soal = 1000 poin, diskalakan ke jumlah soal subtes)
+  const openLevels = new Set();
+  function levelBox(s, rows, maxQ) {
+    const d = mk('details', 'lvl');
+    d.open = openLevels.has(s.id);
+    d.addEventListener('toggle', () => { if (d.open) openLevels.add(s.id); else openLevels.delete(s.id); });
+    d.append(mk('summary', '', 'Estimasi pembagian level' + (maxQ ? ' (maks. ' + maxQ + ' soal)' : '')));
+    const have = Scoring.LEVELS.map((l) => rows.filter((r) => Number(r.questions.difficulty) === l).length);
+    if (!maxQ) {
+      d.append(mk('p', 'hint', 'Nama subtes belum dikenali, jadi target per level tidak ditampilkan. Skor tetap dihitung dari level tiap soal. Sebaran saat ini: ' + have.map((c, i) => 'L' + (i + 1) + '=' + c).join(', ') + '.'));
+      return d;
+    }
+    const target = Scoring.distribute(maxQ);
+    const pts = Scoring.pointsPerLevel(target);
+    const table = mk('table', 'lvl-table');
+    const head = mk('tr');
+    ['Level', 'Target', 'Sudah ada', 'Poin per soal'].forEach((t) => head.append(mk('th', '', t)));
+    table.append(head);
+    Scoring.LEVELS.forEach((l, i) => {
+      const tr = mk('tr', have[i] === target[i] ? 'ok' : have[i] < target[i] ? 'low' : 'over');
+      tr.append(mk('td', '', 'Level ' + l), mk('td', '', String(target[i])), mk('td', '', String(have[i])),
+        mk('td', '', pts[i].toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
+      table.append(tr);
+    });
+    d.append(table, mk('p', 'hint', 'Hijau: sesuai target. Kuning: masih kurang. Merah: melebihi target. Poin per soal dihitung bila komposisi sesuai target; skor subtes selalu berskala 1000 dari komposisi soal yang sebenarnya.'));
+    return d;
+  }
+
   function buildPicker(s, rows) {
+    pickSel.clear();
+    const maxQ = Scoring.maxQuestions(s.title);
     const p = mk('div', 'b-pick');
     const q = document.createElement('input');
-    q.type = 'search'; q.className = 'search'; q.placeholder = 'Cari soal…'; q.setAttribute('aria-label', 'Cari soal');
+    q.type = 'search'; q.className = 'search'; q.placeholder = 'Cari soal atau kode soal…'; q.setAttribute('aria-label', 'Cari soal');
     const f = document.createElement('select');
     f.add(new Option('Semua subtes', ''));
     SUBTES.forEach((x) => f.add(new Option(x, x)));
@@ -632,36 +740,72 @@
     const list = mk('div', 'b-results');
     const have = new Set(rows.map((r) => r.questions.id));
     let pos = rows.length ? Math.max(...rows.map((r) => r.position)) : 0;
+    let shown = [];
+
+    const bar = mk('div', 'pick-bar');
+    const allLab = mk('label', 'bulk-all');
+    const allCb = document.createElement('input'); allCb.type = 'checkbox';
+    allLab.append(allCb, document.createTextNode(' Pilih semua yang tampil'));
+    const addBtn = mk('button', 'btn btn-solid bar-btn', 'Tambah yang dipilih');
+    addBtn.type = 'button'; addBtn.disabled = true;
+    bar.append(allLab, addBtn);
+
+    const refresh = () => {
+      addBtn.textContent = pickSel.size ? 'Tambah ' + pickSel.size + ' soal terpilih' : 'Tambah yang dipilih';
+      addBtn.disabled = !pickSel.size;
+      const free = shown.filter((x) => !have.has(x.id));
+      allCb.checked = free.length > 0 && free.every((x) => pickSel.has(x.id));
+      allCb.indeterminate = !allCb.checked && free.some((x) => pickSel.has(x.id));
+    };
 
     async function search() {
       list.textContent = 'Memuat…';
-      let req = sb.from('questions').select('id, question, qtype, subtest, bank').order('created_at', { ascending: false }).limit(30);
+      let req = sb.from('questions').select('id, code, question, qtype, subtest, bank, difficulty').order('created_at', { ascending: false }).limit(40);
       if (f.value) req = req.eq('subtest', f.value);
       const term = q.value.replace(/[,()%_*\\]/g, ' ').trim();
-      if (term) req = req.ilike('question', '%' + term + '%');
+      if (term) req = req.or('question.ilike.%' + term + '%,code.ilike.%' + term + '%');
       const { data, error } = await req;
       list.textContent = '';
       if (error) { list.textContent = 'Gagal: ' + error.message; return; }
+      shown = data;
       if (!data.length) list.append(mk('p', 'hint', 'Tidak ada soal yang cocok. Buat soalnya dulu di tab Bank soal.'));
       data.forEach((x) => {
-        const row = mk('div', 'b-result');
-        row.append(mk('span', '', plain(x.question).slice(0, 90) || '(soal kosong)'),
-          mk('span', 'badge off', x.subtest), mk('span', 'badge ' + (x.bank ? 'off' : 'on'), x.bank ? 'bank soal' : 'khusus tryout'));
-        const b = mini(have.has(x.id) ? 'Sudah ada' : 'Tambah', async () => {
-          b.disabled = true;
-          const { error: err } = await sb.from('tryout_questions').insert({ section_id: s.id, question_id: x.id, position: ++pos });
-          if (err) { alert('Gagal: ' + err.message); b.disabled = false; return; }
-          renderBuilder();
-        });
-        b.disabled = have.has(x.id);
-        row.append(b);
+        const row = mk('label', 'b-result');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = pickSel.has(x.id); cb.disabled = have.has(x.id);
+        cb.addEventListener('change', () => { if (cb.checked) pickSel.set(x.id, x); else pickSel.delete(x.id); refresh(); });
+        row.append(cb, mk('span', '', '[' + x.code + '] ' + (plain(x.question).slice(0, 80) || '(soal kosong)')),
+          mk('span', 'badge off', 'Level ' + x.difficulty), mk('span', 'badge off', x.subtest),
+          mk('span', 'badge ' + (x.bank ? 'off' : 'on'), have.has(x.id) ? 'sudah ada' : (x.bank ? 'bank soal' : 'khusus tryout')));
         list.append(row);
       });
+      refresh();
     }
+
+    allCb.addEventListener('change', () => {
+      shown.filter((x) => !have.has(x.id)).forEach((x) => { if (allCb.checked) pickSel.set(x.id, x); else pickSel.delete(x.id); });
+      list.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach((c) => { c.checked = allCb.checked; });
+      refresh();
+    });
+    addBtn.addEventListener('click', async () => {
+      const ids = [...pickSel.keys()];
+      if (!ids.length) return;
+      if (maxQ && rows.length + ids.length > maxQ) {
+        alert('Subtes ini maksimal ' + maxQ + ' soal. Saat ini sudah ' + rows.length + ' soal, kamu memilih ' + ids.length + ' lagi.');
+        return;
+      }
+      addBtn.disabled = true;
+      const payload = ids.map((id) => ({ section_id: s.id, question_id: id, position: ++pos }));
+      const { error } = await sb.from('tryout_questions').insert(payload);
+      if (error) { toast('Gagal: ' + error.message, true); addBtn.disabled = false; return; }
+      toast(ids.length + ' soal ditambahkan ke ' + s.title + '.');
+      pickSel.clear();
+      renderBuilder();
+    });
     let t;
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 300); });
     f.addEventListener('change', search);
-    p.append(mk('p', 'hint', 'Soal dari Bank soal otomatis ikut terlihat siswa di Bank soal beserta kunci jawabannya. Untuk tryout berbayar, buat soal baru dengan opsi "Tampilkan di Bank soal" dimatikan.'), q, f, list);
+    p.append(mk('p', 'hint', 'Soal dari Bank soal otomatis ikut terlihat siswa di Bank soal beserta kunci jawabannya. Untuk tryout berbayar, buat soal baru dengan opsi "Tampilkan di Bank soal" dimatikan.'), q, f, bar, list);
     search();
     return p;
   }
@@ -783,7 +927,31 @@
     if (current === 'musim') await loadSeasons();
     load();
   });
-  $('f-cancel').addEventListener('click', () => $('dlg').close());
+  $('f-cancel').addEventListener('click', () => tryCloseForm());
+  $('dlg').addEventListener('click', (e) => { if (e.target === $('dlg')) tryCloseForm(); });          // klik area gelap
+  $('dlg').addEventListener('cancel', (e) => { if (formDirty()) { e.preventDefault(); tryCloseForm(); } }); // tombol Esc
+  $('leave').addEventListener('click', (e) => { if (e.target === $('leave')) $('leave').close(); });
+  $('leave-back').addEventListener('click', () => $('leave').close());
+  $('leave-discard').addEventListener('click', () => { $('leave').close(); $('dlg').close(); });
+  $('leave-save').addEventListener('click', () => { $('leave').close(); $('f').requestSubmit(); });
+  $('bulk-all').addEventListener('change', (e) => {
+    shownList.forEach((r) => { if (e.target.checked) selected.add(r.id); else selected.delete(r.id); });
+    renderRows();
+  });
+  $('bulk-pub').addEventListener('click', () => bulkSet(true));
+  $('bulk-unpub').addEventListener('click', () => bulkSet(false));
+  $('bulk-del').addEventListener('click', bulkDelete);
+  const closeBuilder = () => {
+    if (pickSel.size && !confirm('Ada ' + pickSel.size + ' soal yang dicentang tapi belum ditambahkan. Tutup tanpa menambahkannya?')) return;
+    pickSel.clear();
+    $('builder').close();
+  };
+  $('builder').addEventListener('click', (e) => { if (e.target === $('builder')) closeBuilder(); });
+  $('imp').addEventListener('click', (e) => {
+    if (e.target !== $('imp')) return;
+    if (impRows.length && !confirm('Impor belum dijalankan. Tutup tanpa mengimpor?')) return;
+    $('imp').close();
+  });
   $('btn-add').addEventListener('click', () => openForm(null));
   $('btn-import').addEventListener('click', () => { impRows = []; $('imp-file').value = ''; $('imp-go').disabled = true; $('imp-go').textContent = 'Impor'; impReport(mk('p', 'hint', '')); $('imp').showModal(); });
   $('imp-close').addEventListener('click', () => $('imp').close());
@@ -795,7 +963,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('b-add-sec').addEventListener('click', addSection);
-  $('builder-close').addEventListener('click', () => { $('builder').close(); });
+  $('builder-close').addEventListener('click', closeBuilder);
   $('q').addEventListener('input', renderRows);
   document.querySelectorAll('.tabs [data-sec]').forEach((b) => b.addEventListener('click', () => {
     current = b.dataset.sec;

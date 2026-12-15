@@ -42,6 +42,13 @@
       <button type="button" id="btn-add" class="btn btn-solid">+ Tambah</button>
     </div>
     <p id="count" class="count"></p>
+    <div id="bulk" class="bulk" hidden>
+      <label class="bulk-all"><input type="checkbox" id="bulk-all"> Pilih semua</label>
+      <span id="bulk-count" class="bulk-count"></span>
+      <button type="button" id="bulk-pub" class="mini" hidden></button>
+      <button type="button" id="bulk-unpub" class="mini" hidden></button>
+      <button type="button" id="bulk-del" class="mini danger" hidden>Hapus</button>
+    </div>
     <div id="rows" class="rows"></div>
   </section>
 </main>
@@ -71,6 +78,19 @@
   </div>
 </dialog>
 
+<dialog id="leave" class="admin-dialog leave-dialog" aria-labelledby="leave-title">
+  <div class="builder">
+    <h2 id="leave-title">Ada perubahan yang belum disimpan</h2>
+    <p>Apakah Anda yakin ingin keluar? Pilih <strong>Simpan</strong> untuk menyimpan lalu keluar, atau <strong>Buang perubahan</strong> untuk keluar tanpa menyimpan.</p>
+    <div class="actions">
+      <button type="button" id="leave-back" class="btn btn-ghost">Kembali mengedit</button>
+      <button type="button" id="leave-discard" class="btn btn-outline">Buang perubahan</button>
+      <button type="button" id="leave-save" class="btn btn-solid">Simpan</button>
+    </div>
+  </div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
 <datalist id="subtes-list"><option value="Penalaran Umum"><option value="Pengetahuan &amp; Pemahaman Umum"><option value="Pemahaman Bacaan &amp; Menulis"><option value="Pengetahuan Kuantitatif"><option value="Literasi Bahasa Indonesia"><option value="Literasi Bahasa Inggris"><option value="Penalaran Matematika"></datalist>
 <dialog id="builder" class="admin-dialog" aria-labelledby="builder-title">
   <div class="builder">
@@ -85,6 +105,7 @@
 <script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
 <script src="csv-import.js"></script>
+<script src="scoring.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

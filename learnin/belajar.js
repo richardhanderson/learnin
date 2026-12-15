@@ -36,6 +36,8 @@
     btn.setAttribute('aria-pressed', String(on));
     const label = on ? 'Hapus dari Disimpan' : 'Simpan';
     btn.title = label; btn.setAttribute('aria-label', label);
+    const t = btn.querySelector('span');
+    if (t) t.textContent = on ? 'Tersimpan' : (key.startsWith('soal:') ? 'Simpan soal' : 'Simpan materi');
   }
   function paintSaved() {
     saveBtns = saveBtns.filter((x) => x.btn.isConnected);
@@ -54,7 +56,7 @@
     const key = keyOf(type, id);
     const btn = el('button', 'save-btn');
     btn.type = 'button';
-    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span></span>';
     btn.dataset.locked = 'fitur menyimpan ' + type;       // tamu: muncul ajakan masuk
     btn.addEventListener('click', async (ev) => {
       ev.stopPropagation();

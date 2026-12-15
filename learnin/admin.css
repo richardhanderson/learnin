@@ -80,3 +80,27 @@
 
 .imp-det summary{cursor:pointer;font-weight:700;color:var(--navy)}
 .imp-list{padding-left:1.2rem;font-size:.85rem;color:var(--muted);display:grid;gap:.2rem;max-height:220px;overflow-y:auto;margin-top:.4rem}
+
+/* Kotak centang, aksi massal, notifikasi */
+.row{gap:.8rem}
+.row-cb{width:20px;height:20px;flex:none;accent-color:var(--blue)}
+.bulk{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.5rem .9rem;margin-bottom:.7rem;background:#EAF0FF;border-radius:14px;font-size:.9rem;font-weight:700}
+.bulk-all{display:inline-flex;align-items:center;gap:.4rem;cursor:pointer}
+.bulk-all input{width:18px;height:18px;accent-color:var(--blue)}
+.bulk-count{margin-right:auto;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:100;max-width:min(92vw,520px);padding:.7rem 1.1rem;border-radius:14px;background:var(--navy);color:#fff;font-weight:700;box-shadow:0 10px 30px rgba(8,43,138,.35)}
+.toast.bad{background:#C0261D}
+.leave-dialog{width:min(520px,calc(100vw - 2rem))}
+.leave-dialog .actions{flex-wrap:wrap}
+
+/* Susun tryout: pilih banyak soal dan estimasi level */
+.pick-bar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.b-result{cursor:pointer}
+.b-result input{width:18px;height:18px;flex:none;accent-color:var(--blue)}
+.lvl{margin:.6rem 0}
+.lvl summary{cursor:pointer;font-weight:800;color:var(--navy);font-size:.9rem}
+.lvl-table{width:100%;border-collapse:collapse;margin:.5rem 0;font-size:.85rem}
+.lvl-table th,.lvl-table td{padding:.25rem .5rem;text-align:left;border-bottom:1px solid var(--line)}
+.lvl-table tr.ok td{background:#E3F7EC}
+.lvl-table tr.low td{background:#FFF8E1}
+.lvl-table tr.over td{background:#FDECEA}

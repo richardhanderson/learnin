@@ -25,8 +25,8 @@
     $('dash-title').textContent = 'Halo, ' + ((user.user_metadata && user.user_metadata.name) || user.email);
     const [bal, att, sec, tr, reg] = await Promise.all([
       sb.rpc('get_my_balance'),
-      sb.from('tryout_attempts').select('id, tryout_id, status, started_at, finished_at, correct, total, tryouts(title)').order('started_at', { ascending: false }).limit(50),
-      sb.from('attempt_sections').select('correct, total, tryout_sections(title)').not('submitted_at', 'is', null).limit(500),
+      sb.from('tryout_attempts').select('id, tryout_id, status, started_at, finished_at, correct, total, score, tryouts(title)').order('started_at', { ascending: false }).limit(50),
+      sb.from('attempt_sections').select('attempt_id, correct, total, score, tryout_sections(title)').not('submitted_at', 'is', null).limit(500),
       sb.from('tryouts').select('id, title, starts_at, ends_at').eq('published', true),
       sb.from('tryout_registrations').select('tryout_id')
     ]);
@@ -34,7 +34,7 @@
     const done = attempts.filter((a) => a.status === 'selesai');
     const sectionStats = subtestStats(sec.data || []);
     stats(bal.data, done);
-    chart(done, sectionStats);
+    chart(done, sectionStats, groupSections(sec.data || []));
     calendar(tr.data || []);
     history(attempts);
     reco(sectionStats, attempts, tr.data || [], new Set((reg.data || []).map((r) => r.tryout_id)));
@@ -56,55 +56,90 @@
     tile(String(total), 'Token', tokens.length ? tokens.map((x) => x.name + ': ' + x.balance).join(', ') : 'Belum punya token', link('paket.html', 'Beli paket'));
     tile(bal && bal.video_until ? 'Aktif' : 'Tidak aktif', 'Akses video', bal && bal.video_until ? 'Sampai ' + fmtDate(bal.video_until) : 'Belum ada akses video');
     tile(String(done.length), 'Tryout selesai');
-    const avg = done.length ? Math.round(done.reduce((s, a) => s + pct(a.correct, a.total), 0) / done.length) : null;
-    tile(avg === null ? '-' : avg + '%', 'Rata-rata skor');
+    const avg = done.length ? done.reduce((s, a) => s + scoreOf(a), 0) / done.length : null;
+    tile(avg === null ? '-' : fmt1(avg), 'Rata-rata skor', avg === null ? '' : 'dari 1000');
   }
+
+  const scoreOf = (a) => (a.score !== null && a.score !== undefined ? Number(a.score) : pct(a.correct, a.total) * 10);
+  const fmt1 = (n) => Number(n).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const titleOf = (a) => ((Array.isArray(a.tryouts) ? a.tryouts[0] : a.tryouts) || { title: 'Tryout' }).title;
 
   function subtestStats(rows) {
     const m = new Map();
     rows.forEach((r) => {
       const ts = Array.isArray(r.tryout_sections) ? r.tryout_sections[0] : r.tryout_sections;
       if (!ts || !r.total) return;
-      const cur = m.get(ts.title) || { c: 0, t: 0 };
-      cur.c += r.correct || 0; cur.t += r.total;
+      const cur = m.get(ts.title) || { sum: 0, n: 0 };
+      cur.sum += scoreOf(r); cur.n++;
       m.set(ts.title, cur);
     });
-    return [...m.entries()].map(([title, v]) => ({ title, pct: pct(v.c, v.t) })).sort((a, b) => a.pct - b.pct);
+    return [...m.entries()].map(([title, v]) => ({ title, val: v.sum / v.n })).sort((a, b) => a.val - b.val);
+  }
+  function groupSections(rows) {
+    const m = new Map();
+    rows.forEach((r) => {
+      const ts = Array.isArray(r.tryout_sections) ? r.tryout_sections[0] : r.tryout_sections;
+      if (!ts) return;
+      if (!m.has(r.attempt_id)) m.set(r.attempt_id, []);
+      m.get(r.attempt_id).push({ title: ts.title, score: scoreOf(r), correct: r.correct, total: r.total });
+    });
+    return m;
   }
 
-  // ----- grafik progress -----
-  function chart(done, bySubtest) {
+  // ----- grafik progress: skor tryout, klik titik untuk melihat detailnya -----
+  function chart(done, bySubtest, perAttempt) {
     const box = $('d-chart');
     box.textContent = '';
     const pts = done.slice().sort((a, b) => new Date(a.finished_at) - new Date(b.finished_at)).slice(-10);
+    const detail = el('div', 'cdetail');
     if (!pts.length) box.append(el('p', 'dmuted', 'Grafik muncul setelah kamu menyelesaikan tryout pertamamu.'));
     else {
-      const W = 520, H = 200, L = 34, R = 14, T = 12, B = 28;
+      const W = 520, H = 200, L = 40, R = 14, T = 12, B = 28;
       const x = (i) => (pts.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (pts.length - 1));
-      const y = (v) => T + ((100 - v) * (H - T - B)) / 100;
-      const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Grafik skor tryout. Skor terakhir ' + pct(pts[pts.length - 1].correct, pts[pts.length - 1].total) + ' persen.' });
-      [0, 50, 100].forEach((v) => {
+      const y = (v) => T + ((1000 - v) * (H - T - B)) / 1000;
+      const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'Grafik skor tryout. Skor terakhir ' + fmt1(scoreOf(pts[pts.length - 1])) + ' dari 1000.' });
+      [0, 500, 1000].forEach((v) => {
         s.append(svg('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
-        const t = svg('text', { class: 'axis', x: 4, y: y(v) + 3 }); t.textContent = v + '%'; s.append(t);
+        const t = svg('text', { class: 'axis', x: 4, y: y(v) + 3 }); t.textContent = String(v); s.append(t);
       });
-      s.append(svg('polyline', { class: 'line', points: pts.map((p, i) => x(i) + ',' + y(pct(p.correct, p.total))).join(' ') }));
+      s.append(svg('polyline', { class: 'line', points: pts.map((p, i) => x(i) + ',' + y(scoreOf(p))).join(' ') }));
+      const show = (p, node) => {
+        s.querySelectorAll('.dot').forEach((c) => c.classList.remove('on'));
+        node.classList.add('on');
+        detail.textContent = '';
+        detail.append(el('strong', '', titleOf(p)),
+          el('p', 'dmuted', fmtDate(p.finished_at) + ': skor ' + fmt1(scoreOf(p)) + ' dari 1000, benar ' + p.correct + ' dari ' + p.total + ' soal.'));
+        const secs = perAttempt.get(p.id) || [];
+        if (secs.length) {
+          const ul = el('ul', 'cd-list');
+          secs.forEach((r) => ul.append(el('li', '', r.title + ': ' + fmt1(r.score) + ' (benar ' + r.correct + ' dari ' + r.total + ')')));
+          detail.append(ul);
+        }
+        detail.append(link('tryout.html#' + p.tryout_id, 'Buka tryout', 'cd-link'));
+      };
+      let lastNode = null, lastP = null;
       pts.forEach((p, i) => {
-        const c = svg('circle', { class: 'dot', cx: x(i), cy: y(pct(p.correct, p.total)), r: 4 });
-        const tt = svg('title'); tt.textContent = ((Array.isArray(p.tryouts) ? p.tryouts[0] : p.tryouts) || {}).title + ': ' + pct(p.correct, p.total) + '%';
-        c.append(tt); s.append(c);
+        const c = svg('circle', { class: 'dot', cx: x(i), cy: y(scoreOf(p)), r: 6, tabindex: 0, role: 'button', 'aria-label': titleOf(p) + ', skor ' + fmt1(scoreOf(p)) });
+        const tt = svg('title'); tt.textContent = titleOf(p) + ': ' + fmt1(scoreOf(p)); c.append(tt);
+        c.addEventListener('click', () => show(p, c));
+        c.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); show(p, c); } });
+        s.append(c);
         const lb = svg('text', { class: 'axis', x: x(i), y: H - 8, 'text-anchor': 'middle' }); lb.textContent = shortDate(p.finished_at); s.append(lb);
+        lastNode = c; lastP = p;
       });
-      const wrap = el('div', 'dchart'); wrap.append(s); box.append(wrap);
+      const wrap = el('div', 'dchart'); wrap.append(s);
+      box.append(wrap, detail);
+      show(lastP, lastNode);
     }
     const bars = $('d-bars');
     bars.textContent = '';
     if (bySubtest.length) {
       const w = el('div', 'pbars');
-      w.append(el('h3', '', 'Rata-rata benar per subtes'));
+      w.append(el('h3', '', 'Rata-rata skor per subtes'));
       bySubtest.forEach((b) => {
         const row = el('div', 'prow');
-        const trk = el('div', 'trk'); const fill = el('i'); fill.style.width = b.pct + '%'; trk.append(fill);
-        row.append(el('span', '', b.title), trk, el('span', '', b.pct + '%'));
+        const trk = el('div', 'trk'); const fill = el('i'); fill.style.width = Math.min(100, b.val / 10) + '%'; trk.append(fill);
+        row.append(el('span', '', b.title), trk, el('span', '', String(Math.round(b.val))));
         w.append(row);
       });
       bars.append(w);
@@ -165,7 +200,7 @@
       const li = el('li');
       const l = link('tryout.html#' + a.tryout_id, '');
       l.append(el('span', '', t.title),
-        el('small', '', a.status === 'selesai' ? pct(a.correct, a.total) + '% (' + shortDate(a.finished_at || a.started_at) + ')' : 'Sedang dikerjakan'));
+        el('small', '', a.status === 'selesai' ? 'Skor ' + fmt1(scoreOf(a)) + ' (' + shortDate(a.finished_at || a.started_at) + ')' : 'Sedang dikerjakan'));
       li.append(l); ul.append(li);
     });
     box.append(ul);
@@ -182,8 +217,8 @@
       const w = el('div', 'links'); links.forEach(([h, t]) => w.append(link(h, t))); d.append(w);
       list.append(d);
     };
-    const weak = bySubtest.find((b) => SUBTES.includes(b.title) && b.pct < 100);
-    if (weak) item('Perkuat ' + weak.title, 'Rata-rata benarmu di subtes ini ' + weak.pct + '%.', [
+    const weak = bySubtest.find((b) => SUBTES.includes(b.title) && b.val < 1000);
+    if (weak) item('Perkuat ' + weak.title, 'Rata-rata skormu di subtes ini ' + fmt1(weak.val) + ' dari 1000.', [
       ['bank-soal.html?subtes=' + encodeURIComponent(weak.title), 'Latihan soal'], ['materi.html?subtes=' + encodeURIComponent(weak.title), 'Baca materi']]);
     attempts.filter((a) => a.status === 'berjalan').slice(0, 1).forEach((a) => {
       const t = (Array.isArray(a.tryouts) ? a.tryouts[0] : a.tryouts) || { title: 'tryout' };

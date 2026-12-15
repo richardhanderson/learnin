@@ -310,3 +310,12 @@
 
 .ok-note{max-width:820px;padding:.7rem 1rem;margin:0 0 1rem;background:#E3F7EC;border-radius:14px;font-weight:700;color:#0B6B3A}
 .filters.one{grid-template-columns:minmax(0,260px)}
+
+.score-big{font-size:1.5rem;font-weight:900;color:var(--navy);margin:.2rem 0}
+/* Tombol simpan kecil dengan tulisan, seperti "Tandai soal" */
+.save-btn{display:inline-flex;align-items:center;gap:.3rem;width:auto;height:auto;border:0;border-radius:8px;background:none;padding:.2rem .35rem;font:inherit;font-size:.78rem;font-weight:700;color:var(--muted);cursor:pointer}
+.save-btn svg{width:18px;height:18px}
+.save-btn:hover{color:var(--navy);border-color:transparent;background:#EAF0FF}
+.save-btn[aria-pressed="true"]{color:var(--navy);border-color:transparent}
+.save-btn:disabled{opacity:.6}
+.qitem .save-btn,.mwrap .save-btn{top:.8rem;right:.8rem}

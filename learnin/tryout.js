@@ -44,6 +44,7 @@
   const msg = (e) => (e && e.message) || 'Terjadi kendala. Coba lagi.';
   const rpc = (name, args) => sb.rpc(name, args).then((r) => { if (r.error) throw r.error; return r.data; });
   const percent = (c, t) => (t ? Math.round((c / t) * 100) : 0);
+  const fmtScore = (n) => (n === null || n === undefined ? '-' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 
   function backBtn(label, fn) {
     const b = el('button', 'btn btn-ghost back', label);
@@ -98,7 +99,7 @@
     info.append(badges, el('h2', '', t.title));
     if (t.description) info.append(el('p', '', t.description));
     info.append(el('p', '', 'Bisa dikerjakan ' + fmtDate(t.starts_at) + ' sampai ' + fmtDate(t.ends_at)));
-    if (done) info.append(el('p', 'extra', 'Hasil: benar ' + att.correct + ' dari ' + att.total + ' (' + percent(att.correct, att.total) + '%)'));
+    if (done) info.append(el('p', 'extra', 'Skor ' + fmtScore(att.score) + ' dari 1000 (benar ' + att.correct + ' dari ' + att.total + ')'));
 
     let action;
     if (att || cls !== 'done') {
@@ -147,7 +148,7 @@
   }
 
   async function myAttempts() {
-    const { data } = await sb.from('tryout_attempts').select('tryout_id, status, correct, total');
+    const { data } = await sb.from('tryout_attempts').select('tryout_id, status, correct, total, score');
     return new Map((data || []).map((a) => [a.tryout_id, a]));
   }
   async function myRegs() {
@@ -282,7 +283,8 @@
     if (st.status === 'selesai') {
       const sum = el('div', 'gate-card result');
       sum.append(el('h2', '', 'Tryout selesai'),
-        el('p', '', 'Benar ' + st.correct + ' dari ' + st.total + ' soal (' + percent(st.correct, st.total) + '%).'));
+        el('p', 'score-big', 'Skor tryout: ' + fmtScore(st.score) + ' dari 1000'),
+        el('p', '', 'Benar ' + st.correct + ' dari ' + st.total + ' soal. Skor tryout adalah rata-rata skor semua subtes.'));
       view.append(sum);
     } else {
       view.append(el('p', 'info', MODE_TEXT[st.mode]));
@@ -300,7 +302,7 @@
       const act = el('div', 'sec-act');
 
       if (s.submitted_at) {
-        info.append(el('p', 'extra', 'Selesai: benar ' + s.correct + ' dari ' + s.total));
+        info.append(el('p', 'extra', 'Skor ' + fmtScore(s.score) + ' dari 1000 (benar ' + s.correct + ' dari ' + s.total + ')'));
         const rv = el('button', 'btn btn-ghost', 'Pembahasan');
         rv.type = 'button';
         if (st.status === 'selesai') rv.addEventListener('click', () => showReview(t, attemptId, s).catch((e) => alert(msg(e))));
