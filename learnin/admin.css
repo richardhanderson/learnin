@@ -104,3 +104,48 @@
 .lvl-table tr.ok td{background:#E3F7EC}
 .lvl-table tr.low td{background:#FFF8E1}
 .lvl-table tr.over td{background:#FDECEA}
+
+/* ===== Formulir soal singkat ===== */
+.more-fields{border:2px solid var(--line);border-radius:14px;padding:.6rem .9rem;margin:0 0 .9rem;background:var(--bg)}
+.more-fields summary{cursor:pointer;font-weight:800;color:var(--navy)}
+.more-fields[open] summary{margin-bottom:.8rem}
+#q-diff{padding:.7rem 1rem;font:inherit;font-weight:600}
+.badge.band-mudah{background:#E3F7EC;color:#0B6B3A}
+.badge.band-sedang{background:#FFF4D6;color:#8A5A00}
+.badge.band-susah{background:#FDECEA;color:#C0261D}
+.badge.low{background:#FFF4D6;color:#8A5A00}
+
+/* ===== Susun tryout: subtes bisa diciutkan, soal satu baris, mode centang/urutan ===== */
+.b-toolbar{display:flex;gap:.4rem .8rem;align-items:center;flex-wrap:wrap;padding:.5rem .8rem;margin-bottom:.7rem;background:#EAF0FF;border-radius:14px}
+.b-sec-top{display:flex;align-items:center;gap:.7rem}
+.b-sec-toggle{font:inherit;font-weight:900;font-size:1.05rem;width:36px;height:36px;flex:none;border:2px solid var(--line);border-radius:12px;background:var(--white);color:var(--navy);cursor:pointer}
+.b-sec-toggle:hover{border-color:var(--blue)}
+.b-sec-sum{display:flex;flex-direction:column;min-width:0}
+.b-sec-sum strong{color:var(--navy)}
+.b-sec-sum .hint{margin:0}
+.b-qlist{list-style:none;padding:0;margin:.4rem 0 .8rem;display:grid;gap:.4rem}
+.b-q{border:1px solid var(--line);border-radius:12px;background:var(--white);overflow:hidden}
+.b-qline{display:flex;align-items:center;gap:.4rem;padding:.45rem .6rem}
+.b-qnum{font-weight:900;color:var(--navy);min-width:1.6em;text-align:center}
+.b-move{padding:.15rem .5rem}
+.b-qexpand{font:inherit;font-weight:900;border:0;background:none;color:var(--navy);cursor:pointer;font-size:1rem;width:24px;flex:none}
+.b-qsum{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}
+.b-qsum b{color:var(--navy)}
+.b-qdetail{padding:.6rem .9rem .8rem;border-top:1px dashed var(--line);background:#FAFBFF;font-size:.9rem}
+.b-qtext{font-weight:700;white-space:pre-wrap;margin:.3rem 0}
+.b-qopts{padding-left:1.3rem;display:grid;gap:.2rem;margin:.4rem 0}
+.b-qopts li.right{font-weight:800;color:#0B6B3A}
+.b-qopts li.right::after{content:' ✓'}
+.b-qbulk{padding:.1rem 0 .4rem}
+.b-sec-acts{justify-content:flex-start;flex-wrap:wrap;align-items:center}
+.b-pick select{padding:.5rem .8rem;border:2px solid var(--line);border-radius:12px;font:inherit;background:var(--white)}
+@media (max-width:640px){.b-qline{flex-wrap:wrap}.b-qsum{flex-basis:100%;order:5;white-space:normal}}
+
+/* ===== Akses siswa ===== */
+.ak-block{margin-bottom:1.3rem}
+.ak-block h3{font-size:1.05rem;color:var(--navy);margin-bottom:.5rem}
+.ak-list{display:grid;gap:.5rem;margin:.5rem 0}
+.ak-res{display:flex;gap:.4rem;flex-wrap:wrap;margin:.4rem 0}
+.ak-detail{margin-top:.7rem}
+.ak-add{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}
+.ak-add select{font:inherit;padding:.55rem .8rem;border:2px solid var(--line);border-radius:12px;background:var(--white)}

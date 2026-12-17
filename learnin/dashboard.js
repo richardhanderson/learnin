@@ -27,7 +27,7 @@
       sb.rpc('get_my_balance'),
       sb.from('tryout_attempts').select('id, tryout_id, status, started_at, finished_at, correct, total, score, tryouts(title)').order('started_at', { ascending: false }).limit(50),
       sb.from('attempt_sections').select('attempt_id, correct, total, score, tryout_sections(title)').not('submitted_at', 'is', null).limit(500),
-      sb.from('tryouts').select('id, title, starts_at, ends_at').eq('published', true),
+      sb.from('tryouts').select('id, title, starts_at, ends_at').eq('published', true).eq('visibility', 'publik'),
       sb.from('tryout_registrations').select('tryout_id')
     ]);
     const attempts = att.data || [];
@@ -243,7 +243,7 @@
     const [m, q, t] = await Promise.all([
       sb.from('materials').select('id, title, subtest').eq('published', true).or('title.ilike.' + like + ',topic.ilike.' + like + ',subtopic.ilike.' + like).limit(5),
       sb.from('questions').select('id, code, question, subtest').eq('published', true).eq('bank', true).or('question.ilike.' + like + ',topic.ilike.' + like + ',subtopic.ilike.' + like + ',code.ilike.' + like).limit(5),
-      sb.from('tryouts').select('id, title').eq('published', true).ilike('title', like).limit(5)
+      sb.from('tryouts').select('id, title').eq('published', true).eq('visibility', 'publik').ilike('title', like).limit(5)
     ]);
     out.textContent = '';
     const group = (title, rows, href, text, sub) => {

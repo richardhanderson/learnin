@@ -58,16 +58,18 @@
     soal: {
       table: 'questions', noun: 'soal',
       title: (r) => '[' + r.code + '] ' + (plain(r.question).slice(0, 100) || '(soal kosong)'),
-      meta: (r) => [r.subtest, r.topic, r.subtopic, 'tingkat ' + r.difficulty + '/10', QTYPE[r.qtype] || 'pilihan ganda', r.bank === false ? 'khusus tryout' : ''].filter(Boolean).join(', '),
-      defaults: { difficulty: 5, published: false, qtype: 'pilihan_ganda', bank: true },
+      meta: (r) => [r.subtest, r.topic, r.subtopic, 'tingkat ' + r.difficulty + '/10 (' + Scoring.bandLabel(r.difficulty) + ')', QTYPE[r.qtype] || 'pilihan ganda', r.bank === false ? 'khusus tryout' : ''].filter(Boolean).join(', '),
+      defaults: { difficulty: 5, published: false, qtype: 'pilihan_ganda', bank: true, image_pos: 'tengah' },
       fields: [
+        { k: 'code', l: 'Kode soal', t: 'text', req: 1 },
+        { k: 'question', l: 'Soal', t: 'textarea', rows: 5, req: 1 },
+        { k: 'difficulty', l: 'Tingkat kesulitan: 1–3 Mudah, 4–7 Sedang, 8–10 Susah (1 = paling mudah, 10 = paling sulit)', t: 'number', max: 10 },
         { k: 'subtest', l: 'Subtes (pilih atau ketik)', t: 'combo', list: 'subtes-list', req: 1 },
         { k: 'topic', l: 'Topik', t: 'text' },
         { k: 'subtopic', l: 'Subtopik', t: 'text' },
-        { k: 'difficulty', l: 'Tingkat kesulitan (1 = sangat mudah, 10 = sangat sulit)', t: 'number', max: 10 },
         { k: 'qtype', l: 'Tipe soal', t: 'select', opts: [['pilihan_ganda', 'Pilihan ganda'], ['pg_kompleks', 'Pilihan ganda kompleks (bisa lebih dari satu jawaban benar)'], ['isian', 'Isian singkat']] },
-        { k: 'question', l: 'Soal', t: 'textarea', rows: 5, req: 1 },
         { k: 'image_url', l: 'Gambar untuk soal (opsional)', t: 'image' },
+        { k: 'image_pos', l: 'Letak gambar', t: 'select', opts: [['atas', 'Sebelum teks soal'], ['tengah', 'Di antara soal dan pilihan jawaban'], ['bawah', 'Setelah pilihan jawaban']] },
         { k: 'choices', l: 'Pilihan jawaban', t: 'choices' },
         { k: 'explanation', l: 'Pembahasan', t: 'textarea', rows: 4 },
         { k: 'bank', l: 'Tampilkan di Bank soal (hilangkan centang untuk soal khusus tryout)', t: 'checkbox' },
@@ -93,11 +95,13 @@
     tryout: {
       table: 'tryouts', noun: 'tryout',
       title: (r) => r.title,
-      meta: (r) => 'Dibuka ' + fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', mode ' + r.mode + ', ' + (r.access === 'berbayar' ? 'berbayar, ' + r.token_cost + ' token' : 'gratis'),
-      defaults: { published: false, access: 'gratis', mode: 'langsung', token_cost: 1 },
+      meta: (r) => 'Dibuka ' + fmtDate(r.starts_at) + ' sampai ' + fmtDate(r.ends_at) + ', mode ' + r.mode + ', ' + (r.access === 'berbayar' ? 'berbayar, ' + r.token_cost + ' token' : 'gratis') + (r.visibility === 'tersembunyi' ? ', tersembunyi (hanya lewat link)' : ''),
+      defaults: { published: false, access: 'gratis', mode: 'langsung', token_cost: 1, visibility: 'publik' },
       fields: [
         { k: 'title', l: 'Nama tryout', t: 'text', req: 1 },
         { k: 'access', l: 'Akses', t: 'select', opts: ['gratis', 'berbayar'] },
+        { k: 'visibility', l: 'Tampilan di daftar Tryout', t: 'select', opts: [['publik', 'Terlihat semua siswa'], ['tersembunyi', 'Tersembunyi: hanya orang dengan link yang bisa mendaftar']] },
+        { k: 'link_token', l: 'Kode link rahasia (kosongkan untuk dibuat otomatis saat menyimpan tryout tersembunyi)', t: 'text' },
         { k: 'season_id', l: 'Musim (token yang berlaku untuk tryout ini)', t: 'select', opts: () => SEASON_OPTS, optional: 1, nullable: 1 },
         { k: 'token_cost', l: 'Jumlah token yang dipakai (jika berbayar)', t: 'number' },
         { k: 'description', l: 'Deskripsi', t: 'textarea', rows: 3 },
@@ -107,6 +111,7 @@
         { k: 'published', l: 'Tampilkan ke siswa', t: 'checkbox' }
       ]
     },
+    akses: { table: 'tryout_access', noun: 'akses', custom: true, readOnly: true, fields: [] },
     laporan: {
       table: 'question_reports', noun: 'laporan', readOnly: true, flag: 'resolved',
       select: '*, questions(question, subtest, code)',
@@ -185,7 +190,11 @@
     const sec = SEC[current];
     selected.clear();
     $('btn-import').hidden = current !== 'soal';
-    $('btn-add').hidden = !!sec.readOnly;
+    $('btn-add').hidden = !!sec.readOnly || !!sec.custom;
+    $('q').hidden = !!sec.custom;
+    $('q-diff').hidden = current !== 'soal';
+    $('bulk').hidden = !!sec.custom;
+    if (sec.custom) { $('count').textContent = 'Memuat…'; $('rows').textContent = ''; renderAkses(); return; }
     $('count').textContent = 'Memuat…';
     $('rows').textContent = '';
     const { data, error } = await sb.from(sec.table).select(current === 'materi' ? '*, material_contents(content, video_path)' : (sec.select || '*')).order('created_at', { ascending: false });
@@ -201,7 +210,11 @@
   function renderRows() {
     const sec = SEC[current];
     const q = $('q').value.trim().toLowerCase();
-    const list = rows.filter((r) => !q || (sec.title(r) + ' ' + sec.meta(r)).toLowerCase().includes(q));
+    const band = current === 'soal' ? $('q-diff').value : '';
+    const list = rows.filter((r) => {
+      if (band && Scoring.bandOf(r.difficulty).key !== band) return false;
+      return !q || (sec.title(r) + ' ' + sec.meta(r)).toLowerCase().includes(q);
+    });
     $('count').textContent = list.length + ' ' + sec.noun + (q ? ' cocok' : '');
     $('rows').textContent = '';
     shownList = list;
@@ -231,7 +244,14 @@
         mini('Hapus', () => remove(r), true)
       );
       if (!sec.readOnly) acts.insertBefore(mini('Ubah', () => openForm(r)), acts.lastChild);
-      if (current === 'tryout') acts.prepend(mini('Susun soal', () => openBuilder(r)));
+      if (current === 'tryout') {
+        acts.prepend(mini('Susun soal', () => openBuilder(r)));
+        if (r.visibility === 'tersembunyi' && r.link_token) acts.prepend(mini('Salin link', async () => {
+          const url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'tryout.html#' + r.id + '?k=' + encodeURIComponent(r.link_token);
+          try { await navigator.clipboard.writeText(url); toast('Link tryout tersembunyi disalin.'); }
+          catch (e) { prompt('Salin link ini:', url); }
+        }));
+      }
       if (current === 'produk') acts.prepend(mini('Berikan ke pengguna', async () => {
         const email = prompt('Email akun pengguna yang akan diberi "' + r.name + '":');
         if (!email) return;
@@ -509,8 +529,25 @@
     editing = row || null;
     $('dlg-title').textContent = (row ? 'Ubah ' : 'Tambah ') + sec.noun;
     $('fields').textContent = '';
-    sec.fields.forEach((f) => $('fields').append(buildField(f, row)));
+    if (current === 'soal') {
+      // Formulir singkat: kode soal, soal, tingkat kesulitan. Sisanya tersembunyi di balik panah >.
+      const front = ['code', 'question', 'difficulty'];
+      sec.fields.filter((f) => front.includes(f.k)).forEach((f) => $('fields').append(buildField(f, row)));
+      const fCode = $('f-code');
+      if (fCode && !row) fCode.placeholder = 'Kosongkan untuk dibuat otomatis';
+      const det = document.createElement('details');
+      det.className = 'more-fields';
+      det.open = !!row;
+      det.append(mk('summary', '', 'Detail soal lainnya: subtes, pilihan jawaban, gambar, pembahasan'));
+      const body = mk('div', 'more-body');
+      sec.fields.filter((f) => !front.includes(f.k)).forEach((f) => body.append(buildField(f, row)));
+      det.append(body);
+      $('fields').append(det);
+    } else {
+      sec.fields.forEach((f) => $('fields').append(buildField(f, row)));
+    }
     $('f-msg').hidden = true;
+    $('f-msg').classList.remove('ok');
     $('dlg').showModal();
     dlgSnap = snapshot();
   }
@@ -548,14 +585,25 @@
       else if (f.t === 'number') val = el.value === '' ? null : Number(el.value);
       else if (f.t === 'combo') {
         val = SUBTES.find((s) => s.toLowerCase() === el.value.trim().toLowerCase()) || '';
-        if (!val) return { err: 'Subtes harus salah satu dari pilihan. Pilih dari daftar atau ketik namanya dengan benar.' };
+        if (!val) {
+          const det = $('fields').querySelector('details.more-fields');
+          if (det) det.open = true;                      // buka detail agar kolom subtes terlihat
+          return { err: 'Subtes wajib dipilih: pilih dari daftar di bagian "Detail soal lainnya".' };
+        }
       } else val = el.value.trim();
+      if (current === 'soal' && f.k === 'code' && !val) val = 'Q' + Date.now().toString(36).toUpperCase().slice(-6);
       if (f.nullable && val === '') val = null;
-      if (f.req && (val === '' || val === null)) return { err: 'Kolom "' + f.l + '" wajib diisi.' };
+      if (f.req && (val === '' || val === null) && !(current === 'soal' && f.k === 'code')) {
+        if (current === 'soal') { const det = $('fields').querySelector('details.more-fields'); if (det && ['subtest'].includes(f.k)) det.open = true; }
+        return { err: 'Kolom "' + f.l + '" wajib diisi.' };
+      }
       out[f.k] = val;
     }
     if (current === 'tryout') {
       if (new Date(out.ends_at) <= new Date(out.starts_at)) return { err: 'Waktu selesai harus setelah waktu mulai.' };
+      out.visibility = out.visibility || 'publik';
+      out.link_token = (out.link_token || '').trim() || (out.visibility === 'tersembunyi' ? crypto.randomUUID().replace(/-/g, '').slice(0, 12) : null);
+      if (out.visibility !== 'tersembunyi') out.link_token = out.link_token || null;
     }
     if (current === 'tryout' && out.access === 'berbayar' && (!out.season_id || !(out.token_cost >= 1))) {
       return { err: 'Tryout berbayar harus punya musim dan jumlah token minimal 1. Kalau belum ada musim, buat dulu di tab Musim.' };
@@ -606,12 +654,20 @@
   };
   let bTryout = null, openPicker = null;
   const pendingSaves = new Set();
+  let checkMode = false;
+  try { checkMode = localStorage.getItem('learnin_builder_check') === '1'; } catch (e) { /* abaikan */ }
+  const collapsedSecs = new Set();          // subtes yang diciutkan (panah >)
+  const expandedQ = new Set();              // soal yang detailnya dibuka (panah >)
+  const checkSel = new Map();               // section id -> Set(question id) yang dicentang
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const labeled = (text, input) => { const l = mk('label', 'b-lab'); l.append(mk('span', '', text), input); return l; };
   const numInput = (v, min) => { const i = document.createElement('input'); i.type = 'number'; i.min = min; i.value = v; return i; };
+  const mathInto = (node, text) => { if (window.MathFmt) MathFmt.set(node, text); else node.textContent = text || ''; return node; };
+  const bandBadge = (level) => mk('span', 'badge band-' + Scoring.bandOf(level).key, Scoring.bandLabel(level) + ' · L' + level);
 
   async function openBuilder(t) {
     bTryout = t; openPicker = null;
+    collapsedSecs.clear(); expandedQ.clear(); checkSel.clear();
     $('builder-title').textContent = 'Susun: ' + t.title;
     $('builder-mode').textContent = MODE_HELP[t.mode] || '';
     $('builder').showModal();
@@ -626,18 +682,85 @@
     const secs = sr.data;
     const byTq = {};
     if (secs.length) {
-      const qr = await sb.from('tryout_questions').select('section_id, position, questions(id, question, qtype, bank, difficulty)')
+      const qr = await sb.from('tryout_questions')
+        .select('section_id, position, questions(id, code, question, image_url, image_pos, options, answer, answer_keys, explanation, qtype, bank, difficulty, subtest, topic, subtopic)')
         .in('section_id', secs.map((s) => s.id)).order('position');
       if (qr.error) { box.textContent = 'Gagal memuat soal: ' + qr.error.message; return; }
       qr.data.forEach((r) => { (byTq[r.section_id] = byTq[r.section_id] || []).push(r); });
     }
     box.textContent = '';
+
+    // Bilah mode: centang (pilih banyak soal) atau urutan (nomor + panah naik/turun)
+    const tb = mk('div', 'b-toolbar');
+    const lab = mk('label', 'bulk-all');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = checkMode; cb.id = 'b-checkmode';
+    cb.addEventListener('change', () => {
+      checkMode = cb.checked;
+      try { localStorage.setItem('learnin_builder_check', checkMode ? '1' : '0'); } catch (e) { /* abaikan */ }
+      checkSel.clear();
+      renderBuilder();
+    });
+    lab.append(cb, document.createTextNode(' Mode centang'));
+    tb.append(lab, mk('span', 'hint', checkMode
+      ? 'Centang soal untuk mengeluarkannya sekaligus. Matikan mode centang untuk mengubah urutan soal.'
+      : 'Mode urutan: nomor dan tombol ↑ ↓ tampil di tiap soal untuk mengubah urutannya.'));
+    box.append(tb);
+
     if (!secs.length) box.append(mk('p', 'hint', 'Belum ada subtes. Klik "+ Tambah subtes".'));
     secs.forEach((s) => box.append(sectionCard(s, byTq[s.id] || [])));
   }
 
+  function questionDetail(q) {
+    const d = mk('div', 'b-qdetail');
+    d.append(mk('p', 'hint', [q.subtest, q.topic, q.subtopic, QTYPE[q.qtype] || 'pilihan ganda',
+      'Tingkat ' + q.difficulty + '/10 (' + Scoring.bandLabel(q.difficulty) + ')'].filter(Boolean).join(' · ')));
+    d.append(mathInto(mk('p', 'b-qtext'), q.question || '(soal kosong)'));
+    if (q.image_url) d.append(window.MathFmt ? MathFmt.imagePanel(q.image_url, 'Gambar soal') : mk('p', 'hint', 'Ada gambar.'));
+    if (q.qtype === 'isian') {
+      d.append(mk('p', '', 'Jawaban benar: ' + ((q.answer_keys || []).join(' atau ') || '-')));
+    } else {
+      const ul = mk('ul', 'b-qopts');
+      (q.options || []).forEach((opt, i) => {
+        const right = q.qtype === 'pg_kompleks' ? (q.answer_keys || []).includes(i) : Number(q.answer) === i;
+        const li = mk('li', right ? 'right' : '');
+        li.append(mk('b', '', LETTERS[i] + '. '), mathInto(mk('span'), opt));
+        ul.append(li);
+      });
+      d.append(ul);
+    }
+    if (q.explanation) {
+      const ex = mk('div', 'explain');
+      ex.append(mk('b', '', 'Pembahasan'), mathInto(mk('span'), q.explanation));
+      d.append(ex);
+    }
+    return d;
+  }
+
   function sectionCard(s, rows) {
     const card = mk('section', 'b-sec');
+    const collapsed = collapsedSecs.has(s.id);
+    const maxQ = Scoring.maxQuestions(s.title);
+    const sel = checkSel.get(s.id) || new Set();
+    checkSel.set(s.id, sel);
+
+    // ----- kepala subtes: panah ciutkan/buka + ringkasan -----
+    const top = mk('div', 'b-sec-top');
+    const toggle = mk('button', 'b-sec-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.title = collapsed ? 'Bentangkan subtes' : 'Ciutkan subtes';
+    toggle.textContent = collapsed ? '▸' : '▾';
+    toggle.addEventListener('click', () => {
+      if (collapsedSecs.has(s.id)) collapsedSecs.delete(s.id); else collapsedSecs.add(s.id);
+      renderBuilder();
+    });
+    const sum = mk('div', 'b-sec-sum');
+    sum.append(mk('strong', '', s.title), mk('span', 'hint', rows.length + (maxQ ? ' / maks. ' + maxQ : '') + ' soal · ' + s.duration_minutes + ' menit'));
+    top.append(toggle, sum);
+    card.append(top);
+    if (collapsed) return card;
+
+    // ----- isian subtes -----
     const title = document.createElement('input');
     title.type = 'text'; title.value = s.title; title.setAttribute('list', 'subtes-list');
     const dur = numInput(s.duration_minutes, 1);
@@ -648,6 +771,7 @@
     head.append(labeled('Nama subtes', title), labeled('Durasi (menit)', dur), labeled(jedaMode ? 'Jeda setelah subtes (detik)' : 'Jeda (khusus mode jeda)', brk));
 
     // tersimpan otomatis begitu isian diubah
+    const note = mk('span', 'hint', '');
     const persist = () => {
       const name = title.value.trim();
       if (!name || Number(dur.value) < 1) {            // isian tidak valid: kembalikan
@@ -664,67 +788,185 @@
       p.finally(() => pendingSaves.delete(p));
     };
     [title, dur, brk].forEach((i) => i.addEventListener('change', persist));
-    const note = mk('span', 'hint', '');
+
+    // ----- daftar soal: satu baris per soal, panah > untuk detail -----
+    const bulk = mk('div', 'b-qbulk');
+    const removePickedBtn = mk('button', 'btn btn-ghost', '');
+    removePickedBtn.type = 'button';
+    const paintBulk = () => {
+      bulk.hidden = !checkMode;
+      removePickedBtn.textContent = sel.size ? 'Keluarkan ' + sel.size + ' soal terpilih' : 'Centang soal yang akan dikeluarkan';
+      removePickedBtn.disabled = !sel.size;
+    };
+    removePickedBtn.addEventListener('click', async () => {
+      const ids = [...sel];
+      if (!ids.length) return;
+      if (!confirm('Keluarkan ' + ids.length + ' soal terpilih dari subtes ini? (Soalnya tidak terhapus dari bank soal.)')) return;
+      const { error } = await sb.from('tryout_questions').delete().eq('section_id', s.id).in('question_id', ids);
+      if (error) { alert('Gagal: ' + error.message); return; }
+      sel.clear();
+      renderBuilder();
+    });
+    if (checkMode) bulk.append(removePickedBtn);
+
+    const move = async (from, to) => {
+      if (to < 0 || to >= rows.length) return;
+      const arr = rows.slice();
+      [arr[from], arr[to]] = [arr[to], arr[from]];
+      const jobs = arr.map((r, k) => (Number(r.position) === k + 1 ? null
+        : sb.from('tryout_questions').update({ position: k + 1 }).eq('section_id', s.id).eq('question_id', r.questions.id))).filter(Boolean);
+      const res = await Promise.all(jobs);
+      const bad = res.find((x) => x && x.error);
+      if (bad) { alert('Gagal mengubah urutan: ' + bad.error.message); return; }
+      renderBuilder();
+    };
+
+    const list = mk('ol', 'b-qlist');
+    rows.forEach((r, i) => {
+      const q = r.questions;
+      const li = mk('li', 'b-q');
+      const line = mk('div', 'b-qline');
+      const key = s.id + ':' + q.id;
+
+      if (checkMode) {
+        const c = document.createElement('input');
+        c.type = 'checkbox'; c.className = 'row-cb'; c.checked = sel.has(q.id);
+        c.setAttribute('aria-label', 'Centang soal ' + (q.code || ''));
+        c.addEventListener('change', () => { if (c.checked) sel.add(q.id); else sel.delete(q.id); paintBulk(); });
+        line.append(c);
+      } else {
+        line.append(mk('span', 'b-qnum', String(i + 1)));
+        const up = mk('button', 'mini b-move', '↑'); up.type = 'button'; up.title = 'Naikkan urutan'; up.setAttribute('aria-label', 'Naikkan urutan soal ' + (i + 1)); up.disabled = i === 0;
+        const down = mk('button', 'mini b-move', '↓'); down.type = 'button'; down.title = 'Turunkan urutan'; down.setAttribute('aria-label', 'Turunkan urutan soal ' + (i + 1)); down.disabled = i === rows.length - 1;
+        up.addEventListener('click', () => move(i, i - 1));
+        down.addEventListener('click', () => move(i, i + 1));
+        line.append(up, down);
+      }
+
+      const open = expandedQ.has(key);
+      const det = mk('button', 'b-qexpand');
+      det.type = 'button'; det.textContent = open ? '▾' : '▸';
+      det.setAttribute('aria-expanded', String(open));
+      det.title = open ? 'Sembunyikan detail soal' : 'Lihat detail soal';
+      det.setAttribute('aria-label', det.title + ' ' + (q.code || ''));
+      det.addEventListener('click', () => {
+        if (expandedQ.has(key)) expandedQ.delete(key); else expandedQ.add(key);
+        renderBuilder();
+      });
+      line.append(det);
+
+      const txt = mk('span', 'b-qsum');
+      txt.append(mk('b', '', '[' + (q.code || '-') + '] '), document.createTextNode(plain(q.question).slice(0, 80) || '(soal kosong)'));
+      line.append(txt, bandBadge(q.difficulty));
+      if (q.bank === false) line.append(mk('span', 'badge on', 'khusus tryout'));
+      line.append(mini('Keluarkan', async () => {
+        const { error } = await sb.from('tryout_questions').delete().eq('section_id', s.id).eq('question_id', q.id);
+        if (error) { alert('Gagal: ' + error.message); return; }
+        renderBuilder();
+      }, true));
+      li.append(line);
+      if (open) li.append(questionDetail(q));
+      list.append(li);
+    });
+    paintBulk();
+    if (!rows.length) list.append(mk('li', 'hint', 'Belum ada soal di subtes ini. Klik "+ Tambah soal" atau "Rekomendasi soal".'));
+
+    // ----- tombol aksi subtes -----
+    const add = mini(openPicker === s.id ? 'Tutup pencarian soal' : '+ Tambah soal', () => {
+      openPicker = openPicker === s.id ? null : s.id;
+      renderBuilder();
+    });
+    const reco = mk('button', 'mini', 'Rekomendasi soal'); reco.type = 'button';
+    reco.title = 'Susun otomatis soal yang belum dipakai sesuai jumlah dan tingkat kesulitan';
+    const excludeLab = mk('label', 'bulk-all');
+    const excludeCb = document.createElement('input'); excludeCb.type = 'checkbox'; excludeCb.checked = true;
+    excludeLab.append(excludeCb, document.createTextNode(' Exclude soal yang sudah dipakai di tryout lain'));
+    reco.addEventListener('click', () => recommend(s, rows, maxQ, excludeCb.checked));
     const del = mini('Hapus subtes', async () => {
       if (!confirm('Hapus subtes "' + s.title + '" beserta daftar soalnya? (Soalnya sendiri tidak terhapus.)')) return;
       const { error } = await sb.from('tryout_sections').delete().eq('id', s.id);
       if (error) { alert('Gagal: ' + error.message); return; }
       renderBuilder();
     }, true);
-    const add = mini(openPicker === s.id ? 'Tutup pencarian soal' : '+ Tambah soal', () => {
-      openPicker = openPicker === s.id ? null : s.id;
-      renderBuilder();
-    });
-    const acts = mk('div', 'row-actions');
-    acts.append(add, del, note);
+    const acts = mk('div', 'row-actions b-sec-acts');
+    acts.append(add, reco, excludeLab, del, note);
 
-    const list = mk('ol', 'b-qs');
-    rows.forEach((r) => {
-      const q = r.questions;
-      const li = mk('li');
-      li.append(mk('span', '', plain(q.question).slice(0, 90) || '(soal kosong)'));
-      li.append(mk('span', 'badge off', QTYPE[q.qtype] || 'pilihan ganda'));
-      if (q.bank === false) li.append(mk('span', 'badge on', 'khusus tryout'));
-      li.append(mini('Keluarkan', async () => {
-        const { error } = await sb.from('tryout_questions').delete().eq('section_id', s.id).eq('question_id', q.id);
-        if (error) { alert('Gagal: ' + error.message); return; }
-        renderBuilder();
-      }, true));
-      list.append(li);
-    });
-
-    const maxQ = Scoring.maxQuestions(s.title);
-    card.append(head, mk('p', 'hint', rows.length + (maxQ ? ' dari maksimal ' + maxQ : '') + ' soal'), list, levelBox(s, rows, maxQ), acts);
+    card.append(head, mk('p', 'hint', rows.length + (maxQ ? ' dari maksimal ' + maxQ : '') + ' soal'), levelBox(s, rows, maxQ), bulk, list, acts);
     if (openPicker === s.id) card.append(buildPicker(s, rows));
     return card;
   }
 
-  // Estimasi pembagian soal per level (pola tabel skor 30 soal = 1000 poin, diskalakan ke jumlah soal subtes)
+  // Estimasi pembagian soal per tingkat kesulitan (skor subtes selalu berskala 1000)
   const openLevels = new Set();
   function levelBox(s, rows, maxQ) {
     const d = mk('details', 'lvl');
     d.open = openLevels.has(s.id);
     d.addEventListener('toggle', () => { if (d.open) openLevels.add(s.id); else openLevels.delete(s.id); });
-    d.append(mk('summary', '', 'Estimasi pembagian level' + (maxQ ? ' (maks. ' + maxQ + ' soal)' : '')));
-    const have = Scoring.LEVELS.map((l) => rows.filter((r) => Number(r.questions.difficulty) === l).length);
+    d.append(mk('summary', '', 'Estimasi pembagian tingkat kesulitan' + (maxQ ? ' (maks. ' + maxQ + ' soal)' : '')));
+    const have = [0, 1, 2].map((b) => rows.filter((r) => Scoring.bandIndex(r.questions.difficulty) === b).length);
     if (!maxQ) {
-      d.append(mk('p', 'hint', 'Nama subtes belum dikenali, jadi target per level tidak ditampilkan. Skor tetap dihitung dari level tiap soal. Sebaran saat ini: ' + have.map((c, i) => 'L' + (i + 1) + '=' + c).join(', ') + '.'));
+      d.append(mk('p', 'hint', 'Nama subtes belum dikenali, jadi target per tingkat tidak ditampilkan. Skor tetap dihitung dari tingkat kesulitan tiap soal. Sebaran saat ini: ' + have.map((c, i) => Scoring.BANDS[i].label + '=' + c).join(', ') + '.'));
       return d;
     }
     const target = Scoring.distribute(maxQ);
     const pts = Scoring.pointsPerLevel(target);
     const table = mk('table', 'lvl-table');
     const head = mk('tr');
-    ['Level', 'Target', 'Sudah ada', 'Poin per soal'].forEach((t) => head.append(mk('th', '', t)));
+    ['Tingkat', 'Rentang', 'Target', 'Sudah ada', 'Poin per soal (acuan)'].forEach((t) => head.append(mk('th', '', t)));
     table.append(head);
-    Scoring.LEVELS.forEach((l, i) => {
+    Scoring.BANDS.forEach((b, i) => {
       const tr = mk('tr', have[i] === target[i] ? 'ok' : have[i] < target[i] ? 'low' : 'over');
-      tr.append(mk('td', '', 'Level ' + l), mk('td', '', String(target[i])), mk('td', '', String(have[i])),
+      tr.append(mk('td', '', b.label), mk('td', '', b.min + '–' + b.max), mk('td', '', String(target[i])), mk('td', '', String(have[i])),
         mk('td', '', pts[i].toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
       table.append(tr);
     });
-    d.append(table, mk('p', 'hint', 'Hijau: sesuai target. Kuning: masih kurang. Merah: melebihi target. Poin per soal dihitung bila komposisi sesuai target; skor subtes selalu berskala 1000 dari komposisi soal yang sebenarnya.'));
+    d.append(table, mk('p', 'hint', 'Hijau: sesuai target. Kuning: masih kurang. Merah: melebihi target. Skor tiap subtes selalu 1000 dan dibagi menurut jumlah soal serta tingkat kesulitannya: soal susah bernilai lebih besar dari sedang, dan sedang lebih besar dari mudah. Jumlah soal lebih sedikit membuat poin tiap soal menyesuaikan.'));
     return d;
+  }
+
+  // Susun otomatis: utamakan subtes yang sama, penuhi target tiap tingkat kesulitan, lewati soal yang sudah dipakai.
+  async function recommend(s, rows, maxQ, excludeOther) {
+    if (!maxQ) { alert('Nama subtes belum dikenali, jadi batas maksimal soal tidak diketahui. Ubah nama subtes menjadi salah satu nama subtes resmi (mis. "Penalaran Umum") lalu coba lagi.'); return; }
+    const remain = maxQ - rows.length;
+    if (remain <= 0) { toast('Subtes ini sudah mencapai jumlah maksimal ' + maxQ + ' soal.', true); return; }
+    const { data: all, error } = await sb.from('questions').select('id, code, question, subtest, difficulty, qtype, created_at').order('created_at', { ascending: true });
+    if (error) { alert('Gagal memuat soal: ' + error.message); return; }
+    const inThis = new Set(rows.map((r) => r.questions.id));
+    const used = new Set();
+    if (excludeOther) {
+      const { data: tq } = await sb.from('tryout_questions').select('section_id, question_id').neq('section_id', s.id);
+      (tq || []).forEach((x) => used.add(x.question_id));
+    }
+    const pool = (all || []).filter((q) => !inThis.has(q.id) && !used.has(q.id));
+    const same = SUBTES.includes(s.title) ? pool.filter((q) => q.subtest === s.title) : pool;
+    const cands = same.length >= remain ? same : same.concat(pool.filter((q) => !same.includes(q)));
+    if (!cands.length) { toast('Tidak ada soal baru yang bisa direkomendasikan. Semua soal sudah dipakai atau belum diinput.', true); return; }
+
+    const have = [0, 1, 2].map((b) => rows.filter((r) => Scoring.bandIndex(r.questions.difficulty) === b).length);
+    const target = Scoring.distribute(maxQ);
+    const need = target.map((t, i) => Math.max(0, t - have[i]));
+    while (need.reduce((a, b) => a + b, 0) > remain) need[need.indexOf(Math.max(...need))]--;
+    const picked = [];
+    [0, 1, 2].forEach((b) => {
+      for (const q of cands) {
+        if (need[b] <= 0) break;
+        if (Scoring.bandIndex(q.difficulty) !== b || picked.includes(q)) continue;
+        picked.push(q); need[b]--;
+      }
+    });
+    if (picked.length < remain) {
+      for (const q of cands) { if (picked.length >= remain) break; if (!picked.includes(q)) picked.push(q); }
+    }
+    picked.sort((a, b) => Number(a.difficulty) - Number(b.difficulty));
+    if (!picked.length) { toast('Tidak ada soal yang cocok untuk direkomendasikan.', true); return; }
+    if (!confirm('Tambahkan ' + picked.length + ' soal rekomendasi ke "' + s.title + '"?\n\n' +
+      Scoring.BANDS.map((b, i) => b.label + ': ' + picked.filter((q) => Scoring.bandIndex(q.difficulty) === i).length).join(', '))) return;
+    let pos = rows.length ? Math.max(...rows.map((r) => Number(r.position) || 0)) : 0;
+    const payload = picked.map((q) => ({ section_id: s.id, question_id: q.id, position: ++pos }));
+    const { error: e2 } = await sb.from('tryout_questions').insert(payload);
+    if (e2) { alert('Gagal menambahkan rekomendasi: ' + e2.message); return; }
+    toast(picked.length + ' soal rekomendasi ditambahkan ke ' + s.title + '.');
+    renderBuilder();
   }
 
   function buildPicker(s, rows) {
@@ -737,9 +979,12 @@
     f.add(new Option('Semua subtes', ''));
     SUBTES.forEach((x) => f.add(new Option(x, x)));
     if (SUBTES.includes(s.title)) f.value = s.title;
+    const fd = document.createElement('select');
+    fd.add(new Option('Semua tingkat kesulitan', ''));
+    Scoring.BANDS.forEach((b) => fd.add(new Option(b.label + ' (' + b.min + '–' + b.max + ')', b.key)));
     const list = mk('div', 'b-results');
     const have = new Set(rows.map((r) => r.questions.id));
-    let pos = rows.length ? Math.max(...rows.map((r) => r.position)) : 0;
+    let pos = rows.length ? Math.max(...rows.map((r) => Number(r.position) || 0)) : 0;
     let shown = [];
 
     const bar = mk('div', 'pick-bar');
@@ -762,6 +1007,9 @@
       list.textContent = 'Memuat…';
       let req = sb.from('questions').select('id, code, question, qtype, subtest, bank, difficulty').order('created_at', { ascending: false }).limit(40);
       if (f.value) req = req.eq('subtest', f.value);
+      if (fd.value === 'mudah') req = req.gte('difficulty', 1).lte('difficulty', 3);
+      else if (fd.value === 'sedang') req = req.gte('difficulty', 4).lte('difficulty', 7);
+      else if (fd.value === 'susah') req = req.gte('difficulty', 8).lte('difficulty', 10);
       const term = q.value.replace(/[,()%_*\\]/g, ' ').trim();
       if (term) req = req.or('question.ilike.%' + term + '%,code.ilike.%' + term + '%');
       const { data, error } = await req;
@@ -775,7 +1023,7 @@
         cb.type = 'checkbox'; cb.checked = pickSel.has(x.id); cb.disabled = have.has(x.id);
         cb.addEventListener('change', () => { if (cb.checked) pickSel.set(x.id, x); else pickSel.delete(x.id); refresh(); });
         row.append(cb, mk('span', '', '[' + x.code + '] ' + (plain(x.question).slice(0, 80) || '(soal kosong)')),
-          mk('span', 'badge off', 'Level ' + x.difficulty), mk('span', 'badge off', x.subtest),
+          bandBadge(x.difficulty), mk('span', 'badge off', x.subtest),
           mk('span', 'badge ' + (x.bank ? 'off' : 'on'), have.has(x.id) ? 'sudah ada' : (x.bank ? 'bank soal' : 'khusus tryout')));
         list.append(row);
       });
@@ -805,7 +1053,8 @@
     let t;
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 300); });
     f.addEventListener('change', search);
-    p.append(mk('p', 'hint', 'Soal dari Bank soal otomatis ikut terlihat siswa di Bank soal beserta kunci jawabannya. Untuk tryout berbayar, buat soal baru dengan opsi "Tampilkan di Bank soal" dimatikan.'), q, f, bar, list);
+    fd.addEventListener('change', search);
+    p.append(mk('p', 'hint', 'Soal dari Bank soal otomatis ikut terlihat siswa di Bank soal beserta kunci jawabannya. Untuk tryout berbayar, buat soal baru dengan opsi "Tampilkan di Bank soal" dimatikan.'), q, f, fd, bar, list);
     search();
     return p;
   }
@@ -818,48 +1067,183 @@
     renderBuilder();
   }
 
+  // ===== Akses siswa: tryout di akun siswa + verifikasi link =====
+  let aksesStudent = null, aksesTryouts = [];
+  async function renderAkses() {
+    const box = $('rows'); box.textContent = '';
+    $('count').textContent = 'Akses tryout siswa';
+    const pendingBox = mk('div', 'ak-block');
+    pendingBox.append(mk('h3', '', 'Permintaan lewat link (menunggu verifikasi)'));
+    const pList = mk('div', 'ak-list'); pList.textContent = 'Memuat…'; pendingBox.append(pList); box.append(pendingBox);
+    const studBox = mk('div', 'ak-block');
+    studBox.append(mk('h3', '', 'Akses tryout per siswa'));
+    const bar = mk('div', 'admin-bar');
+    const inp = document.createElement('input'); inp.type = 'search'; inp.className = 'search'; inp.placeholder = 'Cari email atau nama siswa…';
+    const btn = mk('button', 'btn btn-solid', 'Cari'); btn.type = 'button';
+    bar.append(inp, btn); studBox.append(bar);
+    const resBox = mk('div', 'ak-res'), detail = mk('div', 'ak-detail');
+    studBox.append(resBox, detail); box.append(studBox);
+
+    const loadPending = async () => {
+      const { data, error } = await sb.rpc('admin_list_tryout_access', { p_user: null });
+      pList.textContent = '';
+      if (error) { pList.append(mk('p', 'auth-msg', 'Gagal memuat: ' + error.message)); return; }
+      const rowsP = (data || []).filter((x) => x.status === 'menunggu');
+      if (!rowsP.length) { pList.append(mk('p', 'hint', 'Belum ada permintaan link yang menunggu verifikasi.')); return; }
+      rowsP.forEach((a) => {
+        const row = mk('div', 'row');
+        const main = mk('div', 'row-main');
+        main.append(mk('strong', '', a.email + ' — ' + a.title), mk('span', '', 'Lewat link · ' + fmtDate(a.created_at)));
+        const acts = mk('div', 'row-actions');
+        acts.append(
+          mini('Verifikasi & terima', async () => {
+            const { error: e1 } = await sb.rpc('admin_review_tryout_access', { p_user: a.user_id, p_tryout: a.tryout_id, p_status: 'aktif' });
+            if (e1) { toast('Gagal: ' + e1.message, true); return; }
+            toast('Akses ' + a.email + ' diverifikasi.'); loadPending(); if (aksesStudent && aksesStudent.id === a.user_id) showStudent(aksesStudent);
+          }),
+          mini('Tolak & hapus akses', async () => {
+            if (!confirm('Tolak dan hapus akses "' + a.title + '" dari ' + a.email + '?')) return;
+            const { error: e2 } = await sb.rpc('admin_revoke_tryout_access', { p_user: a.user_id, p_tryout: a.tryout_id });
+            if (e2) { toast('Gagal: ' + e2.message, true); return; }
+            toast('Akses dihapus.'); loadPending(); if (aksesStudent && aksesStudent.id === a.user_id) showStudent(aksesStudent);
+          }, true)
+        );
+        row.append(main, acts); pList.append(row);
+      });
+    };
+
+    const showStudent = async (st) => {
+      aksesStudent = st;
+      detail.textContent = '';
+      detail.append(mk('strong', '', (st.name ? st.name + ' · ' : '') + st.email));
+      const { data, error } = await sb.rpc('admin_list_tryout_access', { p_user: st.id });
+      if (error) { detail.append(mk('p', 'auth-msg', 'Gagal memuat akses: ' + error.message)); return; }
+      const list = mk('div', 'ak-list');
+      (data || []).forEach((a) => {
+        const row = mk('div', 'row');
+        const main = mk('div', 'row-main');
+        const badge = mk('span', 'badge ' + (a.status === 'aktif' ? 'on' : a.status === 'ditolak' ? 'off' : 'low'), a.status);
+        main.append(mk('strong', '', a.title), mk('span', '', [a.source === 'tahunan' ? 'gratis tahunan ' + (a.tahun || '') : a.source === 'link' ? 'lewat link' : 'dari admin', 'sejak ' + fmtDate(a.created_at)].join(' · ')));
+        const acts = mk('div', 'row-actions');
+        if (a.status === 'menunggu') acts.append(mini('Verifikasi', async () => {
+          const { error: e } = await sb.rpc('admin_review_tryout_access', { p_user: st.id, p_tryout: a.tryout_id, p_status: 'aktif' });
+          if (e) { toast('Gagal: ' + e.message, true); return; }
+          showStudent(st); loadPending();
+        }));
+        acts.append(mini('Hapus akses', async () => {
+          if (!confirm('Hapus akses "' + a.title + '" dari ' + st.email + '?')) return;
+          const { error: e } = await sb.rpc('admin_revoke_tryout_access', { p_user: st.id, p_tryout: a.tryout_id });
+          if (e) { toast('Gagal: ' + e.message, true); return; }
+          toast('Akses dihapus.'); showStudent(st); loadPending();
+        }, true));
+        row.append(main, badge, acts); list.append(row);
+      });
+      if (!(data || []).length) list.append(mk('p', 'hint', 'Siswa ini belum punya akses tryout.'));
+      detail.append(list);
+
+      if (!aksesTryouts.length) {
+        const tr = await sb.from('tryouts').select('id, title').order('created_at', { ascending: false });
+        aksesTryouts = tr.data || [];
+      }
+      const addBar = mk('div', 'ak-add');
+      const sel = document.createElement('select');
+      sel.add(new Option('Pilih tryout…', ''));
+      aksesTryouts.forEach((t) => sel.add(new Option(t.title, t.id)));
+      const src = document.createElement('select');
+      [['admin', 'Dari admin'], ['tahunan', 'Gratis tahunan'], ['link', 'Lewat link']].forEach(([v, l]) => src.add(new Option(l, v)));
+      const addBtn = mk('button', 'btn btn-solid', '+ Tambah tryout ke akun'); addBtn.type = 'button';
+      addBtn.addEventListener('click', async () => {
+        if (!sel.value) { toast('Pilih tryout dulu.', true); return; }
+        const { error } = await sb.rpc('admin_grant_tryout_access', { p_user: st.id, p_tryout: sel.value, p_source: src.value });
+        if (error) { toast('Gagal: ' + error.message, true); return; }
+        toast('Tryout ditambahkan ke akun ' + st.email + '.'); showStudent(st); loadPending();
+      });
+      addBar.append(sel, src, addBtn); detail.append(addBar);
+    };
+
+    const search = async () => {
+      resBox.textContent = 'Mencari…';
+      const { data, error } = await sb.rpc('admin_list_students', { p_search: inp.value.trim() });
+      resBox.textContent = '';
+      if (error) { resBox.append(mk('p', 'auth-msg', 'Gagal mencari siswa: ' + error.message)); return; }
+      if (!(data || []).length) { resBox.append(mk('p', 'hint', 'Tidak ada siswa yang cocok.')); return; }
+      (data || []).slice(0, 20).forEach((st) => resBox.append(mini((st.name ? st.name + ' · ' : '') + st.email, () => showStudent(st))));
+    };
+    btn.addEventListener('click', search);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+    await loadPending();
+  }
+
   // ===== Impor soal dari CSV =====
-  let impRows = [];
+  let impRows = [], impChanges = [];
 
   function impReport(html) { $('imp-report').textContent = ''; $('imp-report').append(html); }
 
-  async function existingQuestionKeys() {
-    const keys = new Set();
+  // Peta soal yang sudah ada: kunci = teks soal, isi = daftar baris (id + isi) untuk mendeteksi perubahan.
+  async function existingQuestionMap() {
+    const map = new Map();
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb.from('questions').select('question').range(from, from + 999);
+      const { data, error } = await sb.from('questions')
+        .select('id, question, difficulty, qtype, options, answer, answer_keys, explanation').range(from, from + 999);
       if (error) throw error;
-      data.forEach((r) => keys.add(CsvImport.dedupKey(r.question)));
+      data.forEach((r) => {
+        const k = CsvImport.dedupKey(r.question);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(r);
+      });
       if (data.length < 1000) break;
     }
-    return keys;
+    return map;
   }
 
   async function readImportFile(file) {
-    impRows = [];
+    impRows = []; impChanges = [];
     $('imp-go').disabled = true;
     if (!file) { impReport(mk('p', 'hint', '')); return; }
     impReport(mk('p', 'hint', 'Memeriksa file…'));
     try {
       const built = CsvImport.build(CsvImport.parseCSV(await file.text()));
       if (built.error) { impReport(mk('p', 'auth-msg', built.error)); return; }
-      const have = await existingQuestionKeys();
-      const seen = new Set();
+      const have = await existingQuestionMap();
+      const usedRows = new Set();
+      const seenNew = new Set();
       const dupes = [];
       built.valid.forEach((v) => {
-        if (have.has(v.key) || seen.has(v.key)) dupes.push(v.line);
-        else { seen.add(v.key); impRows.push(v); }
+        const list = have.get(v.key) || [];
+        const content = CsvImport.contentKey(v.row);
+        // sudah ada dan isinya persis sama -> lewati
+        if (list.some((r) => CsvImport.contentKey(r) === content)) { dupes.push(v.line); return; }
+        // teks soal sama tetapi ada isi yang berubah (mis. kunci jawaban) -> perbarui soal lama
+        const target = list.find((r) => !usedRows.has(r.id));
+        if (target) {
+          usedRows.add(target.id);
+          impChanges.push({ v, id: target.id, changes: CsvImport.diffRow(target, v.row) });
+          return;
+        }
+        // soal baru; baris kembar di dalam file yang sama dilewati
+        if (seenNew.has(v.key + content)) { dupes.push(v.line); return; }
+        seenNew.add(v.key + content);
+        impRows.push(v);
       });
       const box = mk('div');
-      box.append(mk('p', '', impRows.length + ' soal siap diimpor, ' + built.errors.length + ' baris bermasalah, ' + dupes.length + ' duplikat dilewati.'));
+      box.append(mk('p', '', impRows.length + ' soal baru siap diimpor, ' + impChanges.length + ' soal lama akan diperbarui, ' + built.errors.length + ' baris bermasalah, ' + dupes.length + ' soal tidak berubah (dilewati).'));
       if (impRows.length) {
         const det = mk('details', 'imp-det');
-        det.append(mk('summary', '', 'Lihat daftar soal yang akan diimpor'));
+        det.append(mk('summary', '', 'Lihat daftar soal baru yang akan diimpor'));
         const ul = mk('ul', 'imp-list');
         impRows.forEach((v) => ul.append(mk('li', '', 'Baris ' + v.line + ' (' + v.row.subtest + '): ' + v.row.question.replace(/\s+/g, ' ').slice(0, 70))));
         det.append(ul);
         box.append(det);
       }
-      if (dupes.length) box.append(mk('p', 'hint', 'Duplikat (soal yang sama sudah ada) di baris: ' + dupes.slice(0, 30).join(', ') + (dupes.length > 30 ? ', ...' : '')));
+      if (impChanges.length) {
+        const det = mk('details', 'imp-det'); det.open = true;
+        det.append(mk('summary', '', 'Lihat soal lama yang akan diperbarui (' + impChanges.length + ')'));
+        const ul = mk('ul', 'imp-list');
+        impChanges.forEach((c) => ul.append(mk('li', '', 'Baris ' + c.v.line + ': ' + c.v.row.question.replace(/\s+/g, ' ').slice(0, 60) + ' → berubah: ' + (c.changes.join(', ') || 'isi soal'))));
+        det.append(ul);
+        box.append(det);
+      }
+      if (dupes.length) box.append(mk('p', 'hint', 'Tidak ada perubahan (soal sama persis) di baris: ' + dupes.slice(0, 30).join(', ') + (dupes.length > 30 ? ', ...' : '')));
       if (built.errors.length) {
         const ul = mk('ul', 'imp-errors');
         built.errors.slice(0, 40).forEach((e) => ul.append(mk('li', '', 'Baris ' + e.line + ': ' + e.message)));
@@ -867,34 +1251,51 @@
         box.append(mk('p', 'auth-msg', 'Baris bermasalah tidak akan diimpor. Perbaiki di Excel lalu impor ulang.'), ul);
       }
       impReport(box);
-      $('imp-go').disabled = impRows.length === 0;
-      $('imp-go').textContent = 'Impor ' + impRows.length + ' soal';
+      $('imp-go').disabled = impRows.length + impChanges.length === 0;
+      $('imp-go').textContent = 'Impor ' + impRows.length + ' soal' + (impChanges.length ? ' + perbarui ' + impChanges.length + ' soal' : '');
     } catch (e) {
       impReport(mk('p', 'auth-msg', 'Gagal membaca file: ' + (e.message || 'coba lagi')));
     }
   }
 
   async function runImport() {
-    if (!impRows.length) return;
+    if (!impRows.length && !impChanges.length) return;
     $('imp-go').disabled = true;
     const bank = $('imp-bank').checked, published = $('imp-pub').checked;
+    let done = 0, updated = 0;
+    // 1) Perbarui soal lama yang isinya berubah (mis. kunci jawaban diganti). Bank/published lama tidak diubah.
+    for (let i = 0; i < impChanges.length; i += 10) {
+      const chunk = impChanges.slice(i, i + 10);
+      impReport(mk('p', 'hint', 'Memperbarui soal lama ' + Math.min(i + 10, impChanges.length) + ' dari ' + impChanges.length + '…'));
+      const res = await Promise.all(chunk.map((c) => sb.from('questions').update({
+        subtest: c.v.row.subtest, topic: c.v.row.topic, subtopic: c.v.row.subtopic, difficulty: c.v.row.difficulty,
+        qtype: c.v.row.qtype, question: c.v.row.question, options: c.v.row.options, answer: c.v.row.answer,
+        answer_keys: c.v.row.answer_keys, explanation: c.v.row.explanation, updated_at: new Date().toISOString()
+      }).eq('id', c.id)));
+      const bad = res.find((r) => r.error);
+      if (bad) {
+        impReport(mk('p', 'auth-msg', updated + ' soal lama berhasil diperbarui, lalu gagal: ' + bad.error.message));
+        load(); return;
+      }
+      updated += chunk.length;
+    }
+    // 2) Tambahkan soal baru.
     const payload = impRows.map((v) => ({ ...v.row, bank, published }));
-    let done = 0;
     for (let i = 0; i < payload.length; i += 100) {
       const batch = payload.slice(i, i + 100);
       impReport(mk('p', 'hint', 'Mengimpor ' + Math.min(i + 100, payload.length) + ' dari ' + payload.length + '…'));
       const { error } = await sb.from('questions').insert(batch);
       if (error) {
-        impReport(mk('p', 'auth-msg', done + ' soal berhasil masuk, lalu gagal pada soal ke-' + (i + 1) + ' dan seterusnya: ' + error.message + '. Jangan impor ulang seluruh file; cukup impor lagi, soal yang sudah masuk akan dilewati sebagai duplikat.'));
+        impReport(mk('p', 'auth-msg', done + ' soal baru berhasil masuk (' + updated + ' soal lama diperbarui), lalu gagal pada soal ke-' + (i + 1) + ' dan seterusnya: ' + error.message + '. Jangan impor ulang seluruh file; cukup impor lagi, soal yang sudah masuk akan dilewati.'));
         load();
         return;
       }
       done += batch.length;
     }
-    impRows = [];
+    impRows = []; impChanges = [];
     $('imp-file').value = '';
     $('imp-go').textContent = 'Impor';
-    impReport(mk('p', 'auth-msg ok', done + ' soal berhasil diimpor' + (published ? ' dan sudah diterbitkan.' : ' sebagai draf. Terbitkan satu per satu atau ubah lewat Table Editor.')));
+    impReport(mk('p', 'auth-msg ok', done + ' soal baru berhasil diimpor' + (updated ? ', ' + updated + ' soal lama berhasil diperbarui' : '') + (done && published ? ' dan sudah diterbitkan.' : done ? ' sebagai draf.' : '.')));
     load();
   }
 
@@ -953,7 +1354,7 @@
     $('imp').close();
   });
   $('btn-add').addEventListener('click', () => openForm(null));
-  $('btn-import').addEventListener('click', () => { impRows = []; $('imp-file').value = ''; $('imp-go').disabled = true; $('imp-go').textContent = 'Impor'; impReport(mk('p', 'hint', '')); $('imp').showModal(); });
+  $('btn-import').addEventListener('click', () => { impRows = []; impChanges = []; $('imp-file').value = ''; $('imp-go').disabled = true; $('imp-go').textContent = 'Impor'; impReport(mk('p', 'hint', '')); $('imp').showModal(); });
   $('imp-close').addEventListener('click', () => $('imp').close());
   $('imp-file').addEventListener('change', () => readImportFile($('imp-file').files[0]));
   $('imp-go').addEventListener('click', runImport);
@@ -965,6 +1366,7 @@
   $('b-add-sec').addEventListener('click', addSection);
   $('builder-close').addEventListener('click', closeBuilder);
   $('q').addEventListener('input', renderRows);
+  $('q-diff').addEventListener('change', renderRows);
   document.querySelectorAll('.tabs [data-sec]').forEach((b) => b.addEventListener('click', () => {
     current = b.dataset.sec;
     document.querySelectorAll('.tabs [data-sec]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));

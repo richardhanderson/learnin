@@ -14,6 +14,27 @@
 
   const squash = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
   const dedupKey = (q) => squash(q);
+  // Isi soal yang bisa berubah walau teks soalnya sama (mis. kunci jawaban diganti).
+  const contentKey = (q) => JSON.stringify([
+    Number(q.difficulty) || 5, q.qtype || 'pilihan_ganda',
+    (q.options || []).map((o) => squash(o)),
+    q.answer === null || q.answer === undefined ? null : Number(q.answer),
+    (q.answer_keys || []).map((k) => squash(k)),
+    squash(q.explanation || '')
+  ]);
+  // Ringkasan bagian yang berubah antara soal lama dan soal baru dari CSV.
+  function diffRow(oldQ, newQ) {
+    const out = [];
+    const opt = (o) => (o || []).map((x) => squash(x)).join(' | ');
+    const keys = (k) => (k || []).map((x) => squash(x)).join(', ');
+    if ((Number(oldQ.difficulty) || 5) !== Number(newQ.difficulty)) out.push('tingkat kesulitan');
+    if ((oldQ.qtype || 'pilihan_ganda') !== newQ.qtype) out.push('tipe soal');
+    if (opt(oldQ.options) !== opt(newQ.options)) out.push('pilihan jawaban');
+    if (String(oldQ.answer ?? '') !== String(newQ.answer ?? '')) out.push('kunci jawaban');
+    if (keys(oldQ.answer_keys) !== keys(newQ.answer_keys)) out.push('kunci jawaban');
+    if (squash(oldQ.explanation || '') !== squash(newQ.explanation || '')) out.push('pembahasan');
+    return [...new Set(out)];
+  }
 
   // Mendukung pemisah koma, titik koma (Excel Indonesia), atau tab; sel boleh berisi baris baru bila diapit tanda kutip.
   function parseCSV(text) {
@@ -132,7 +153,7 @@
     return '\ufeff' + [head].concat(rows).join('\r\n') + '\r\n';
   }
 
-  const api = { SUBTES, parseCSV, build, templateCSV, dedupKey };
+  const api = { SUBTES, parseCSV, build, templateCSV, dedupKey, contentKey, diffRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CsvImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -34,10 +34,17 @@
       <button type="button" role="tab" data-sec="tryout" aria-selected="false">Tryout</button>
       <button type="button" role="tab" data-sec="produk" aria-selected="false">Paket &amp; produk</button>
       <button type="button" role="tab" data-sec="musim" aria-selected="false">Musim</button>
+      <button type="button" role="tab" data-sec="akses" aria-selected="false">Akses siswa</button>
       <button type="button" role="tab" data-sec="laporan" aria-selected="false">Laporan soal</button>
     </div>
     <div class="admin-bar">
       <input id="q" type="search" class="search" placeholder="Cari…" aria-label="Cari">
+      <select id="q-diff" class="search" aria-label="Saring tingkat kesulitan" hidden>
+        <option value="">Semua tingkat</option>
+        <option value="mudah">Mudah (1–3)</option>
+        <option value="sedang">Sedang (4–7)</option>
+        <option value="susah">Susah (8–10)</option>
+      </select>
       <button type="button" id="btn-import" class="btn btn-ghost" hidden>Impor CSV</button>
       <button type="button" id="btn-add" class="btn btn-solid">+ Tambah</button>
     </div>
@@ -105,6 +112,7 @@
 <script src="supabase-client.js"></script>
 <script src="auth-modal.js"></script>
 <script src="csv-import.js"></script>
+<script src="mathfmt.js"></script>
 <script src="scoring.js"></script>
 <script src="admin.js"></script>
 </body>

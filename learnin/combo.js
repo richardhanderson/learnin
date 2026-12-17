@@ -1,4 +1,5 @@
-// Kotak pilihan yang bisa diketik (untuk filter Subtes, Topik, Subtopik, dan Status).
+// Kotak pilihan (dropdown) untuk filter Subtes, Topik, Subtopik, Status, dan Tingkat kesulitan.
+// Siswa hanya memilih dari daftar yang sudah diinput admin; tidak bisa mengetik bebas.
 (function () {
   let seq = 0;
   window.makeCombo = function (label, placeholder) {
@@ -7,36 +8,42 @@
     wrap.className = 'combo';
     const cap = document.createElement('span');
     cap.textContent = label;
-    const input = document.createElement('input');
-    input.type = 'text'; input.autocomplete = 'off'; input.placeholder = placeholder || '';
-    input.setAttribute('list', id + '-l');
-    const dl = document.createElement('datalist');
-    dl.id = id + '-l';
-    wrap.append(cap, input, dl);
+    const sel = document.createElement('select');
+    sel.id = id;
+    sel.autocomplete = 'off';
+    const placeholderText = placeholder || 'Semua';
+    wrap.append(cap, sel);
 
     let options = [], value = '';
+    const paint = () => {
+      sel.textContent = '';
+      const first = new Option(value ? placeholderText : placeholderText, '');
+      first.disabled = !value;                 // saat kosong, pilihan "Semua …" tampil sebagai info
+      sel.add(first);
+      options.forEach((o) => sel.add(new Option(o, o)));
+      sel.value = value;
+    };
+
     const api = {
       el: wrap, onChange: () => {},
       get value() { return value; },
       setOptions(list) {
-        options = list; dl.textContent = '';
-        list.forEach((o) => { const op = document.createElement('option'); op.value = o; dl.append(op); });
+        options = (list || []).map(String);
+        if (value && !options.includes(value)) value = '';
+        paint();
       },
-      setValue(v) { value = v; input.value = v; },
-      clear() { value = ''; input.value = ''; },
-      setEnabled(on) { input.disabled = !on; wrap.classList.toggle('off', !on); }
+      setValue(v) {
+        value = v && options.includes(v) ? v : '';
+        paint();
+      },
+      clear() { value = ''; paint(); },
+      setEnabled(on) { sel.disabled = !on; wrap.classList.toggle('off', !on); }
     };
-    const find = (t) => options.find((o) => o.toLowerCase() === t.trim().toLowerCase());
-    input.addEventListener('input', () => {
-      if (input.value.trim() === '') { if (value !== '') { value = ''; api.onChange(''); } return; }
-      const m = find(input.value);
-      if (m !== undefined && m !== value) { value = m; api.onChange(m); }
+    sel.addEventListener('change', () => {
+      value = sel.value;
+      api.onChange(value);
     });
-    input.addEventListener('change', () => {            // keluar dari kotak: harus cocok dengan salah satu pilihan
-      if (input.value.trim() === '') { input.value = ''; return; }
-      const m = find(input.value);
-      input.value = m !== undefined ? m : value;
-    });
+    paint();
     return api;
   };
 })();

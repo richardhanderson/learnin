@@ -95,6 +95,10 @@
   const asNum = (t) => { const x = norm(t).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : null; };
   const sameText = (input, keys) => { const n = norm(input), x = asNum(input); return keys.some((k) => norm(k) === n || (x !== null && asNum(k) === x)); };
   const HINT = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' };
+  const bandName = (level) => { const n = Number(level) || 5; return n <= 3 ? 'Mudah' : n <= 7 ? 'Sedang' : 'Susah'; };
+  const fmtHtml = (el, text) => (window.MathFmt ? MathFmt.set(el, text) : (el.textContent = text || '', el));
+  const imgPanel = (url, alt) => (window.MathFmt ? MathFmt.imagePanel(url, alt) : (() => { const i = el('img', 'qimg'); i.src = url; i.alt = alt; return i; })());
+  const imgPos = (p) => (p === 'atas' || p === 'bawah' ? p : 'tengah');
 
   function buildQuestionCard(r) {
     const type = r.qtype || 'pilihan_ganda';
@@ -112,7 +116,7 @@
     const boxes = el('span', 'diff-boxes');
     boxes.style.setProperty('--c', 'hsl(' + Math.round(120 - (level - 1) * 120 / 9) + ' 70% 45%)');
     for (let i = 1; i <= 10; i++) boxes.append(el('i', i <= level ? 'on' : ''));
-    diff.append(el('span', '', 'Kesulitan'), boxes, el('span', '', level + '/10'));
+    diff.append(el('span', '', 'Kesulitan'), el('span', 'tag', bandName(level)), boxes, el('span', '', level + '/10'));
 
     const picked = new Set();
     const btns = [];
@@ -124,7 +128,7 @@
 
     const explainBox = el('div', 'explain');
     explainBox.hidden = true;
-    explainBox.append(el('b', '', 'Pembahasan'), document.createTextNode(r.explanation || 'Belum ada pembahasan untuk soal ini.'));
+    explainBox.append(el('b', '', 'Pembahasan'), fmtHtml(el('span'), r.explanation || 'Belum ada pembahasan untuk soal ini.'));
 
     const btnCheck = el('button', 'btn btn-solid', 'Cek jawaban');
     const btnExplain = el('button', 'btn btn-outline', 'Tampilkan pembahasan');
@@ -149,7 +153,7 @@
         const b = el('button', 'choice-btn');
         b.type = 'button';
         b.setAttribute('aria-pressed', 'false');
-        b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+        b.append(el('span', 'letter', LETTERS[i]), fmtHtml(el('span'), opt));
         b.addEventListener('click', () => {
           if (checked) return;
           if (type === 'pilihan_ganda') {
@@ -212,13 +216,16 @@
       btnExplain.textContent = explainBox.hidden ? 'Tampilkan pembahasan' : 'Sembunyikan pembahasan';
     });
 
-    card.append(meta, diff, el('p', 'qtext', r.question));
-    if (r.image_url && r.image_url.startsWith(IMG_PREFIX)) {
-      const img = el('img', 'qimg');
-      img.src = r.image_url; img.alt = 'Gambar soal'; img.loading = 'lazy';
-      card.append(img);
-    }
-    card.append(el('p', 'type-hint', HINT[type]), box, actions, feedback, explainBox, el('small', 'qcode', 'Kode soal: ' + r.code));
+    card.append(meta, diff);
+    const qtext = fmtHtml(el('p', 'qtext'), r.question);
+    const imgBox = r.image_url && r.image_url.startsWith(IMG_PREFIX) ? imgPanel(r.image_url, 'Gambar soal') : null;
+    const pos = imgPos(r.image_pos);
+    if (imgBox && pos === 'atas') card.append(imgBox);
+    card.append(qtext);
+    if (imgBox && pos === 'tengah') card.append(imgBox);
+    card.append(el('p', 'type-hint', HINT[type]), box);
+    if (imgBox && pos === 'bawah') card.append(imgBox);
+    card.append(actions, feedback, explainBox, el('small', 'qcode', 'Kode soal: ' + r.code));
     card.append(saveButton('soal', r.id));
     return card;
   }
@@ -262,7 +269,7 @@
     const PAGE = 20;
     const params = new URLSearchParams(location.search);
     const fromUrl = params.get('subtes');
-    let f = { subtest: '', topic: '', subtopic: '' };
+    let f = { subtest: '', topic: '', subtopic: '', band: '' };
     let term = cleanTerm(params.get('cari') || '');
     let loaded = 0, total = 0, token = 0;
     if (term) $('search').value = term;
@@ -276,6 +283,9 @@
       if (f.subtest) req = req.eq('subtest', f.subtest);
       if (f.topic) req = req.eq('topic', f.topic);
       if (f.subtopic) req = req.eq('subtopic', f.subtopic);
+      if (f.band === 'Mudah (1–3)') req = req.gte('difficulty', 1).lte('difficulty', 3);
+      else if (f.band === 'Sedang (4–7)') req = req.gte('difficulty', 4).lte('difficulty', 7);
+      else if (f.band === 'Susah (8–10)') req = req.gte('difficulty', 8).lte('difficulty', 10);
       if (term) req = req.or('question.ilike.%' + term + '%,topic.ilike.%' + term + '%,subtopic.ilike.%' + term + '%,code.ilike.%' + term + '%');
       const { data, error, count } = await req;
       if (my !== token) return;
@@ -291,7 +301,12 @@
       const { data } = await sb.from('questions').select('topic, subtopic').eq('published', true).eq('bank', true).eq('subtest', s).limit(3000);
       return data || [];
     };
-    const filters = buildFilters($('filters'), facets, (st) => { f = st; return load(true); }, SUBTES.includes(fromUrl) ? fromUrl : '');
+    const filters = buildFilters($('filters'), facets, (st) => { const band = f.band; f = { ...st, band }; return load(true); }, SUBTES.includes(fromUrl) ? fromUrl : '');
+    const cd = makeCombo('Tingkat kesulitan', 'Semua tingkat');
+    cd.setOptions(['Mudah (1–3)', 'Sedang (4–7)', 'Susah (8–10)']);
+    cd.onChange = (v) => { f.band = v; return load(true); };
+    $('filters').classList.add('four');
+    $('filters').append(cd.el);
     $('search').addEventListener('input', debounce(() => { term = cleanTerm($('search').value); load(true); }, 300));
     $('more').addEventListener('click', () => load(false));
     filters.start();

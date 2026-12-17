@@ -18,6 +18,9 @@
     fleksibel: 'Pewaktu sebuah subtes berjalan setelah subtes itu dimulai. Kamu bisa menekan "Simpan dan keluar" untuk menjeda waktu dan melanjutkannya kapan saja.'
   };
   const TYPE_LABEL = { pilihan_ganda: 'Pilihan ganda', pg_kompleks: 'Pilihan ganda kompleks', isian: 'Isian singkat' };
+  const fmtHtml = (node, text) => (window.MathFmt ? MathFmt.set(node, text) : (node.textContent = text || '', node));
+  const imgPanel = (url, alt) => (window.MathFmt ? MathFmt.imagePanel(url, alt) : (() => { const i = el('img', 'qimg'); i.src = url; i.alt = alt; return i; })());
+  const imgPos = (p) => (p === 'atas' || p === 'bawah' ? p : 'tengah');
   const STATUS_OPTS = [['Berlangsung', 'open'], ['Berlalu', 'done'], ['Akan datang', 'soon']];
   let statusPick = 'Berlangsung';
 
@@ -153,13 +156,18 @@
   }
   async function myRegs() {
     const { data } = await sb.from('tryout_registrations').select('tryout_id');
-    return new Set((data || []).map((r) => r.tryout_id));
+    const set = new Set((data || []).map((r) => r.tryout_id));
+    // Tryout yang ada di akun siswa: dari admin, kuota gratis tahunan, atau link.
+    const acc = await sb.from('tryout_access').select('tryout_id, status');
+    (acc.data || []).forEach((a) => { if (a.status !== 'ditolak') set.add(a.tryout_id); });
+    return set;
   }
 
   async function renderCatalog() {
     const bar = await balanceBar();
     if (bar) view.append(bar);
-    const [tr, att, regs] = await Promise.all([sb.from('tryouts').select('*').eq('published', true), myAttempts(), myRegs()]);
+    await rpc('ensure_tahunan_access').catch(() => {});
+    const [tr, att, regs] = await Promise.all([sb.from('tryouts').select('*').eq('published', true).eq('visibility', 'publik').order('starts_at'), myAttempts(), myRegs()]);
     if (tr.error) throw tr.error;
     renderFiltered(tr.data, att, regs, 'Belum ada tryout yang dijadwalkan. Pantau terus ya!');
   }
@@ -167,19 +175,34 @@
   async function renderMine() {
     const bar = await balanceBar();
     if (bar) view.append(bar);
-    const [tr, att, regs] = await Promise.all([sb.from('tryouts').select('*').eq('published', true), myAttempts(), myRegs()]);
-    if (tr.error) throw tr.error;
-    const mine = tr.data.filter((t) => regs.has(t.id) || att.has(t.id));
-    renderFiltered(mine, att, regs, 'Belum ada tryout di sini. Buka menu Tryout, pilih tryout, lalu tekan Daftar.');
+    await rpc('ensure_tahunan_access').catch(() => {});
+    const [att, regs] = await Promise.all([myAttempts(), myRegs()]);
+    const ids = [...new Set([...regs, ...att.keys()])];
+    let data = [];
+    if (ids.length) {
+      const tr = await sb.from('tryouts').select('*').eq('published', true).in('id', ids).order('starts_at');
+      if (tr.error) throw tr.error;
+      data = tr.data;
+    }
+    renderFiltered(data, att, regs, 'Belum ada tryout di sini. Buka menu Tryout, pilih tryout, lalu tekan Daftar.');
   }
 
   // ---------- Detail ----------
-  async function showTryout(id) {
+  async function showTryout(id, key) {
+    let claimNote = '';
+    if (key) {
+      // Link tryout tersembunyi berfungsi seperti admin yang menambahkan tryout ke akun siswa.
+      try {
+        await rpc('claim_tryout_link', { p_tryout: id, p_token: key });
+        claimNote = 'Link berhasil dipakai. Tryout ini sudah ditambahkan ke akunmu dan tercatat di menu Tryout saya. Status: menunggu verifikasi admin.';
+        history.replaceState(null, '', location.pathname + location.search + '#' + id);
+      } catch (e) { alert('Link tidak bisa dipakai: ' + msg(e)); }
+    }
     const { data: t, error } = await sb.from('tryouts').select('*').eq('id', id).maybeSingle();
     if (error || !t) throw new Error('Tryout tidak ditemukan.');
     const { data: att } = await sb.from('tryout_attempts').select('id').eq('tryout_id', id).maybeSingle();
     if (att) return showState(t, att.id);
-    return showIntro(t);
+    return showIntro(t, claimNote);
   }
 
   async function showIntro(t, justRegistered) {
@@ -188,13 +211,16 @@
     view.append(backBtn('← Semua tryout', toList));
     const [cls] = windowState(t);
     const { data: reg } = await sb.from('tryout_registrations').select('tryout_id').eq('tryout_id', t.id).maybeSingle();
+    const accRes = await sb.from('tryout_access').select('status, source').eq('tryout_id', t.id).maybeSingle();
+    const access = accRes.data && accRes.data.status !== 'ditolak' ? accRes.data : null;
 
     const card = el('div', 'tcard intro');
     const info = el('div', 'tinfo');
     const badges = el('div', 'badges');
     badges.append(el('span', 'status ' + cls, windowState(t)[1]),
       el('span', 'status ' + (t.access === 'berbayar' ? 'paid' : 'free'), t.access === 'berbayar' ? 'Berbayar' : 'Gratis'));
-    if (reg) badges.append(el('span', 'status taken', 'Terdaftar'));
+    if (reg || access) badges.append(el('span', 'status ' + (access && access.status === 'menunggu' ? 'going' : 'taken'),
+      access && access.status === 'menunggu' && !reg ? 'Menunggu verifikasi' : 'Terdaftar'));
     info.append(badges, el('h2', '', t.title));
     if (t.description) info.append(el('p', '', t.description));
     info.append(el('p', '', MODE_TEXT[t.mode]));
@@ -214,12 +240,12 @@
     });
     if (secs && secs.length) view.append(list);
 
-    if (justRegistered) view.append(el('p', 'ok-note', 'Berhasil terdaftar. Tryout ini sekarang ada di menu Tryout saya.'));
+    if (justRegistered) view.append(el('p', 'ok-note', typeof justRegistered === 'string' ? justRegistered : 'Berhasil terdaftar. Tryout ini sekarang ada di menu Tryout saya.'));
 
     let note = '', needPaket = false;
     const btn = el('button', 'btn btn-solid btn-lg');
     btn.type = 'button';
-    if (!reg) {
+    if (!reg && !access) {
       let cost = 0, canRegister = cls !== 'done';
       if (!canRegister) note = 'Tryout ini sudah berlalu.';
       else if (t.access === 'berbayar') {
@@ -242,8 +268,10 @@
         const text = cost ? 'Mendaftar tryout ini akan memakai ' + cost + ' token. Lanjutkan?' : 'Daftar tryout ini?';
         if (!confirm(text)) return;
         btn.disabled = true;
-        try { await rpc('register_tryout', { p_tryout: t.id }); await showIntro(t, true); }
-        catch (e) { btn.disabled = false; alert(msg(e)); }
+        try {
+          await rpc('register_tryout', { p_tryout: t.id });
+          await showIntro(t, true);
+        } catch (e) { btn.disabled = false; alert(msg(e)); }
       });
     } else {
       btn.textContent = 'Mulai tryout';
@@ -252,6 +280,8 @@
         if (t.mode !== 'fleksibel' && !confirm(TIMER_WARN[t.mode] + '\n\nMulai sekarang?')) return;
         btn.disabled = true;
         try {
+          // Akses dari admin/link tetapi belum punya pendaftaran: buat pendaftaran gratis dulu.
+          if (!reg && access) await sb.rpc('register_tryout', { p_tryout: t.id });
           const attemptId = await rpc('start_tryout', { p_tryout: t.id });
           await showState(t, attemptId);
         } catch (e) { btn.disabled = false; alert(msg(e)); }
@@ -585,10 +615,12 @@
       qBox.textContent = '';
       const head = el('div', 'exam-qhead');
       head.append(el('p', 'exam-no', 'Soal ' + (idx + 1) + ' dari ' + qs.length), markInline);
-      qBox.append(head, el('p', 'qtext', q.question));
-      if (q.image_url && q.image_url.startsWith(IMG_PREFIX)) {
-        const img = el('img', 'qimg'); img.src = q.image_url; img.alt = 'Gambar soal'; qBox.append(img);
-      }
+      qBox.append(head);
+      const qImg = q.image_url && q.image_url.startsWith(IMG_PREFIX) ? imgPanel(q.image_url, 'Gambar soal') : null;
+      const qPos = imgPos(q.image_pos);
+      if (qImg && qPos === 'atas') qBox.append(qImg);
+      qBox.append(fmtHtml(el('p', 'qtext'), q.question));
+      if (qImg && qPos === 'tengah') qBox.append(qImg);
       const hint = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' }[q.qtype];
       qBox.append(el('p', 'type-hint', hint));
       const box = el('div', 'choices');
@@ -605,7 +637,7 @@
           const b = el('button', 'choice-btn' + (cur.has(i) ? ' picked' : ''));
           b.type = 'button';
           b.setAttribute('aria-pressed', String(cur.has(i)));
-          b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+          b.append(el('span', 'letter', LETTERS[i]), fmtHtml(el('span'), opt));
           b.addEventListener('click', () => {
             if (q.qtype === 'pilihan_ganda') cur.clear();
             if (cur.has(i)) cur.delete(i); else cur.add(i);
@@ -616,7 +648,9 @@
           btns.push(b); box.append(b);
         });
       }
-      qBox.append(box, el('small', 'qcode', 'Kode soal: ' + q.code));
+      qBox.append(box);
+      if (qImg && qPos === 'bawah') qBox.append(qImg);
+      qBox.append(el('small', 'qcode', 'Kode soal: ' + q.code));
       const last = idx === qs.length - 1;
       prev.disabled = idx === 0;
       next.hidden = last;                      // di soal terakhir, ">" diganti "Kumpulkan"
@@ -770,10 +804,12 @@
       meta.append(el('span', 'tag', TYPE_LABEL[q.qtype] || 'Pilihan ganda'));
       if (q.topic) meta.append(el('span', 'tag', q.topic));
       if (q.subtopic) meta.append(el('span', 'tag', q.subtopic));
-      qBox.append(meta, el('p', 'exam-no', 'Soal ' + (idx + 1) + ' dari ' + rows.length), el('p', 'qtext', q.question));
-      if (q.image_url && q.image_url.startsWith(IMG_PREFIX)) {
-        const img = el('img', 'qimg'); img.src = q.image_url; img.alt = 'Gambar soal'; qBox.append(img);
-      }
+      qBox.append(meta, el('p', 'exam-no', 'Soal ' + (idx + 1) + ' dari ' + rows.length));
+      const qImg = q.image_url && q.image_url.startsWith(IMG_PREFIX) ? imgPanel(q.image_url, 'Gambar soal') : null;
+      const qPos = imgPos(q.image_pos);
+      if (qImg && qPos === 'atas') qBox.append(qImg);
+      qBox.append(fmtHtml(el('p', 'qtext'), q.question));
+      if (qImg && qPos === 'tengah') qBox.append(qImg);
       const box = el('div', 'choices');
       if (q.qtype === 'isian') {
         box.append(el('p', '', 'Jawabanmu: ' + fmtAns(q, q.yours)), el('p', '', 'Jawaban yang benar: ' + (q.answer_keys || []).join(' atau ')));
@@ -783,7 +819,7 @@
         (q.options || []).forEach((opt, i) => {
           const b = el('button', 'choice-btn');
           b.type = 'button'; b.disabled = true;
-          b.append(el('span', 'letter', LETTERS[i]), el('span', '', opt));
+          b.append(el('span', 'letter', LETTERS[i]), fmtHtml(el('span'), opt));
           if (want.has(i) && (mine.has(i) || q.qtype === 'pilihan_ganda')) b.classList.add('right');
           else if (want.has(i)) b.classList.add('missed');
           else if (mine.has(i)) b.classList.add('wrong');
@@ -791,10 +827,11 @@
         });
       }
       qBox.append(box);
+      if (qImg && qPos === 'bawah') qBox.append(qImg);
       const verdict = !answered(q) ? ['', 'Tidak dijawab.'] : q.ok ? ['ok', 'Jawabanmu benar.'] : ['no', 'Jawabanmu belum tepat.'];
       qBox.append(el('p', 'verdict ' + verdict[0], verdict[1]));
       const ex = el('div', 'explain');
-      ex.append(el('b', '', 'Pembahasan'), document.createTextNode(q.explanation || 'Belum ada pembahasan untuk soal ini.'));
+      ex.append(el('b', '', 'Pembahasan'), fmtHtml(el('span'), q.explanation || 'Belum ada pembahasan untuk soal ini.'));
       qBox.append(ex, el('small', 'qcode', 'Kode soal: ' + q.code));
       prev.disabled = idx === 0;
       next.disabled = idx === rows.length - 1;
@@ -812,11 +849,13 @@
     clearTimers();
     setExam(false);
     view.textContent = '';
-    const id = page === 'tryout' ? decodeURIComponent(location.hash.slice(1)) : '';
+    const raw = page === 'tryout' ? decodeURIComponent(location.hash.slice(1)) : '';
+    const [id, query] = raw.split('?');
+    const key = new URLSearchParams(query || '').get('k') || '';
     document.querySelectorAll('.page-title, .lead').forEach((e) => { e.hidden = !!id; });
     if (!user) { view.append(gateCard()); return; }
     try {
-      if (id) await showTryout(id);
+      if (id) await showTryout(id, key);
       else if (page === 'tryout-saya') await renderMine();
       else await renderCatalog();
     } catch (e) { view.textContent = ''; view.append(el('p', 'info', msg(e))); }
