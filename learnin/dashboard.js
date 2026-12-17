@@ -32,9 +32,12 @@
     ]);
     const attempts = att.data || [];
     const done = attempts.filter((a) => a.status === 'selesai');
-    const sectionStats = subtestStats(sec.data || []);
+    // Skor subtes hanya dipakai setelah seluruh subtes selesai dikumpulkan.
+    const doneIds = new Set(done.map((a) => a.id));
+    const finishedSections = (sec.data || []).filter((r) => doneIds.has(r.attempt_id));
+    const sectionStats = subtestStats(finishedSections);
     stats(bal.data, done);
-    chart(done, sectionStats, groupSections(sec.data || []));
+    chart(done, sectionStats, groupSections(finishedSections));
     calendar(tr.data || []);
     history(attempts);
     reco(sectionStats, attempts, tr.data || [], new Set((reg.data || []).map((r) => r.tryout_id)));

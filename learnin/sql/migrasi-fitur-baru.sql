@@ -8,6 +8,10 @@
 --   4) register_tryout & start_tryout: token dipotong benar-benar (token_ledger),
 --      dan akses dari admin/link tidak memotong token
 --   5) get_section & get_review: menyertakan image_pos (letak gambar soal)
+--   6) Skor subtes menyesuaikan jumlah soal per tingkat kesulitan:
+--      Mudah 1-3 (bobot 1), Sedang 4-7 (bobot 1,5), Susah 8-10 (bobot 2).
+--      Skor tiap subtes selalu berskala 1000. Skor baru ditampilkan ke siswa
+--      setelah semua subtes dalam paket selesai dikerjakan.
 -- =====================================================================
 
 -- ---------- 1. Kolom baru ----------
@@ -298,7 +302,131 @@ begin
     where tq.section_id = p_section), '[]'::jsonb);
 end $$;
 
--- ---------- 9. Hak eksekusi fungsi ----------
+-- ---------- 9. Skor berbobot per tingkat kesulitan ----------
+-- Bobot per soal: mudah 1, sedang 1.5, susah 2. Poin per soal =
+-- 1000 * bobot / jumlah(bobot semua soal di subtes itu), jadi total poin
+-- subtes selalu 1000 dan tetap susah > sedang > mudah untuk komposisi apa pun.
+create or replace function public._band_weight(p_difficulty int) returns numeric
+language sql immutable set search_path = '' as $$
+  select case
+    when coalesce(p_difficulty, 5) <= 3 then 1.0::numeric
+    when coalesce(p_difficulty, 5) <= 7 then 1.5::numeric
+    else 2.0::numeric
+  end
+$$;
+
+create or replace function public._section_score(p_section uuid, p_attempt uuid)
+returns table(correct int, total int, score numeric)
+language sql stable security definer set search_path = '' as $$
+  with q as (
+    select qu.id, public._band_weight(qu.difficulty) as w
+    from public.tryout_questions tq
+    join public.questions qu on qu.id = tq.question_id
+    where tq.section_id = p_section
+  ), tw as (
+    select count(*)::int as n, coalesce(sum(w), 0) as s from q
+  )
+  select
+    coalesce(count(*) filter (where public._grade(q.id, a.answer)), 0)::int,
+    (select n from tw),
+    round(coalesce(sum(case
+      when public._grade(q.id, a.answer) and (select s from tw) > 0
+        then 1000.0 * q.w / (select s from tw)
+      else 0 end), 0), 2)
+  from q
+  left join public.attempt_answers a on a.attempt_id = p_attempt and a.question_id = q.id
+$$;
+
+-- Skor tiap subtes dihitung ulang tepat saat subtes dikumpulkan.
+create or replace function public._attempt_section_scored() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.submitted_at is not null and old.submitted_at is null then
+    select x.correct, x.total, x.score into new.correct, new.total, new.score
+    from public._section_score(new.section_id, new.attempt_id) x;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists trg_attempt_section_scored on public.attempt_sections;
+create trigger trg_attempt_section_scored
+  before update on public.attempt_sections
+  for each row execute function public._attempt_section_scored();
+
+-- Skor tryout = rata-rata skor semua subtes (subtes yang tidak dikerjakan = 0).
+create or replace function public._sync_attempt_score(p_attempt uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_sections int;
+  v_submitted int;
+  v_sum numeric;
+  v_score numeric;
+begin
+  select count(*) into v_sections
+  from public.tryout_sections ts
+  join public.tryout_attempts ta on ta.tryout_id = ts.tryout_id
+  where ta.id = p_attempt;
+
+  select count(*), coalesce(sum(x.score), 0) into v_submitted, v_sum
+  from public.attempt_sections x
+  join public.tryout_sections ts on ts.id = x.section_id
+  where x.attempt_id = p_attempt and x.submitted_at is not null;
+
+  v_score := case when v_sections > 0 then round(v_sum / v_sections, 2) else 0 end;
+
+  update public.tryout_attempts
+     set score = v_score,
+         status = case when v_sections > 0 and v_submitted >= v_sections then 'selesai' else status end,
+         finished_at = case when v_sections > 0 and v_submitted >= v_sections
+                            then coalesce(finished_at, now()) else finished_at end
+   where id = p_attempt;
+end $$;
+
+create or replace function public._attempt_sections_synced() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.submitted_at is not null and old.submitted_at is null then
+    perform public._sync_attempt_score(new.attempt_id);
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists trg_attempt_sections_synced on public.attempt_sections;
+create trigger trg_attempt_sections_synced
+  after update on public.attempt_sections
+  for each row execute function public._attempt_sections_synced();
+
+-- Bila fungsi finish_attempt asli menulis skor datar saat menutup tryout, samakan lagi.
+create or replace function public._attempt_score_synced() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if pg_trigger_depth() = 1 and new.status = 'selesai' then
+    perform public._sync_attempt_score(new.id);
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists trg_attempt_score_synced on public.tryout_attempts;
+create trigger trg_attempt_score_synced
+  after update on public.tryout_attempts
+  for each row execute function public._attempt_score_synced();
+
+-- Hitung ulang skor subtes dan tryout lama yang sudah dikumpulkan.
+do $$
+declare r record;
+begin
+  for r in select attempt_id, section_id from public.attempt_sections where submitted_at is not null loop
+    update public.attempt_sections
+       set score = s.score, correct = s.correct, total = s.total
+      from public._section_score(r.section_id, r.attempt_id) s
+     where attempt_id = r.attempt_id and section_id = r.section_id;
+  end loop;
+  for r in select id from public.tryout_attempts where status = 'selesai' loop
+    perform public._sync_attempt_score(r.id);
+  end loop;
+end $$;
+
+-- ---------- 10. Hak eksekusi fungsi ----------
 grant execute on function public.ensure_tahunan_access() to authenticated;
 grant execute on function public.claim_tryout_link(uuid, text) to authenticated;
 grant execute on function public.register_tryout(uuid) to authenticated;

@@ -332,7 +332,8 @@
       const act = el('div', 'sec-act');
 
       if (s.submitted_at) {
-        info.append(el('p', 'extra', 'Skor ' + fmtScore(s.score) + ' dari 1000 (benar ' + s.correct + ' dari ' + s.total + ')'));
+        if (st.status === 'selesai') info.append(el('p', 'extra', 'Skor ' + fmtScore(s.score) + ' dari 1000 (benar ' + s.correct + ' dari ' + s.total + ')'));
+        else info.append(el('p', 'extra', 'Sudah dikumpulkan. Skor tampil setelah semua subtes selesai.'));
         const rv = el('button', 'btn btn-ghost', 'Pembahasan');
         rv.type = 'button';
         if (st.status === 'selesai') rv.addEventListener('click', () => showReview(t, attemptId, s).catch((e) => alert(msg(e))));

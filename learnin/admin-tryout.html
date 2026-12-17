@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Susun Tryout – Admin Learnin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="auth-modal.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="index.html" class="brand" aria-label="Learnin – beranda"><img src="assets/logo.png" alt="Learnin Test Prep"></a>
+  <span class="admin-badge">Admin</span>
+  <nav class="topnav" aria-label="Menu"><a href="admin.html">Kembali ke admin</a></nav>
+  <div class="auth">
+    <a href="#" class="btn btn-ghost" data-auth="masuk">Masuk</a>
+    <a href="#" class="btn btn-solid" data-auth="daftar">Daftar</a>
+  </div>
+</header>
+
+<main class="admin-main builder-page">
+  <section id="gate" class="gate"><p id="gate-msg">Memeriksa akses…</p></section>
+
+  <section id="panel" hidden>
+    <a id="builder-back" class="b-back" href="admin.html">← Kembali ke daftar tryout</a>
+    <h1 id="builder-title" class="page-title"></h1>
+    <p id="builder-mode" class="hint"></p>
+    <div id="builder-body"></div>
+    <button type="button" id="b-add-sec" class="btn btn-solid">+ Tambah subtes</button>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<datalist id="subtes-list"><option value="Penalaran Umum"><option value="Pengetahuan &amp; Pemahaman Umum"><option value="Pemahaman Bacaan &amp; Menulis"><option value="Pengetahuan Kuantitatif"><option value="Literasi Bahasa Indonesia"><option value="Literasi Bahasa Inggris"><option value="Penalaran Matematika"></datalist>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js"></script>
+<script src="auth-modal.js"></script>
+<script src="mathfmt.js"></script>
+<script src="scoring.js"></script>
+<script src="tryout-builder.js"></script>
+</body>
+</html>
