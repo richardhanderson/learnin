@@ -12,9 +12,10 @@
 .tag.sulit{background:#FDECEA;color:#C0261D}.tag.mudah{background:#E3F7EC;color:#0B6B3A}.tag.sedang{background:#FFF1B8;color:var(--ink)}
 
 /* Bank soal */
-.qlist{display:grid;gap:1rem;max-width:820px}
-.qitem{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:1.3rem 1.4rem}
-.qtext{font-weight:700;white-space:pre-wrap;margin-bottom:1rem}
+.qlist{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;max-width:820px;min-width:0}
+.qitem{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:1.3rem 1.4rem;min-width:0}
+.qtext{font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:1rem}
+.choice-btn>span:last-child{min-width:0;overflow-wrap:anywhere}
 .choices{display:grid;gap:.5rem}
 .choice-btn{display:flex;align-items:flex-start;gap:.8rem;width:100%;text-align:left;font:inherit;padding:.65rem .9rem;border:2px solid var(--line);border-radius:14px;background:var(--white);color:var(--ink);cursor:pointer}
 .choice-btn:hover:not(:disabled){border-color:var(--blue);background:#F3F7FF}
@@ -27,7 +28,7 @@
 .feedback{margin-top:1rem}
 .feedback .verdict{font-weight:900}
 .feedback .verdict.ok{color:#0B6B3A}.feedback .verdict.no{color:#C0261D}
-.explain{margin-top:.6rem;padding:.8rem 1rem;border-radius:14px;background:var(--bg);white-space:pre-wrap}
+.explain{margin-top:.6rem;padding:.8rem 1rem;border-radius:14px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}
 .explain b{display:block;color:var(--navy);margin-bottom:.2rem}
 .redo{margin-top:.7rem}
 .more{margin-top:1.2rem}
@@ -118,8 +119,8 @@
 .bal .btn{padding:.35rem .9rem}
 
 /* Tingkat kesulitan (hanya di Bank soal) */
-.diff{display:flex;align-items:center;gap:.6rem;margin:-.1rem 0 .8rem;font-size:.82rem;font-weight:700;color:var(--muted)}
-.diff-boxes{display:flex;gap:3px}
+.diff{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .6rem;margin:-.1rem 0 .8rem;font-size:.82rem;font-weight:700;color:var(--muted)}
+.diff-boxes{display:flex;gap:3px;flex:none}
 .diff-boxes i{width:15px;height:15px;border-radius:4px;background:var(--line)}
 .diff-boxes i.on{background:var(--c)}
 
@@ -346,3 +347,14 @@ sup,sub{font-size:.72em}
 .imgview-dialog::backdrop{background:rgba(8,43,138,.75)}
 .imgview-dialog img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:10px}
 .imgview-close{position:sticky;top:0;float:right;z-index:2;font:inherit;font-weight:800;padding:.35rem 1rem;border:0;border-radius:999px;background:var(--navy);color:#fff;cursor:pointer}
+
+/* ===== Tampilan ponsel: kartu tidak terpotong ke kanan ===== */
+@media (max-width:640px){
+  .qitem{padding:1.1rem 1rem}
+  .qitem>.qmeta,.mwrap .mcard>.qmeta{padding-right:6.6rem}
+  .qitem .save-btn,.mwrap .save-btn{top:.7rem;right:.7rem}
+  .diff-boxes i{width:12px;height:12px}
+  .choice-btn{padding:.6rem .7rem;gap:.6rem}
+  .imgpanel{max-width:100%}
+  .explain{padding:.7rem .8rem}
+}

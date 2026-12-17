@@ -121,25 +121,27 @@
   }
 
   // Geser soal ke atas/bawah dengan menyeret pegangan ⋮⋮ (mouse maupun sentuhan).
+  // Satu kali seret bisa melewati banyak soal sekaligus; daftar menggulir sendiri di tepi layar.
   function enableDrag(list, rows, s) {
     list.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       const handle = e.target.closest('.b-drag');
       if (!handle) return;
       const dragLi = handle.closest('.b-q');
       if (!dragLi) return;
       e.preventDefault();
-      let moved = false;
+      let moved = false, lastY = e.clientY, raf = 0, done = false;
       dragLi.classList.add('dragging');
-      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+      document.body.classList.add('b-dragging');
       const renumber = () => [...list.querySelectorAll('.b-q')].forEach((el, k) => {
         const n = el.querySelector('.b-qnum'); if (n) n.textContent = String(k + 1);
       });
-      const onMove = (ev) => {
-        ev.preventDefault();
+      const scrollEl = () => document.scrollingElement || document.documentElement;
+      // pindahkan soal ke posisi paling dekat dengan titik jari/kursor
+      const place = (y) => {
         const items = [...list.querySelectorAll('.b-q')];
         const cur = items.indexOf(dragLi);
         if (cur < 0) return;
-        const y = ev.clientY;
         let target = cur;
         items.forEach((it, k) => {
           if (it === dragLi) return;
@@ -154,16 +156,36 @@
           moved = true;
           renumber();
         }
-        // gulir otomatis saat mendekati tepi layar
-        const sc = document.scrollingElement || document.documentElement;
-        if (y < 80) sc.scrollTop -= 14;
-        else if (y > window.innerHeight - 80) sc.scrollTop += 14;
+      };
+      // gulir otomatis terus-menerus walau kursor diam di dekat tepi layar
+      const tick = () => {
+        if (done) return;
+        const sc = scrollEl();
+        const edge = 110;
+        let dy = 0;
+        if (lastY < edge) dy = -Math.ceil((edge - lastY) / 5) - 2;
+        else if (lastY > window.innerHeight - edge) dy = Math.ceil((lastY - (window.innerHeight - edge)) / 5) + 2;
+        if (dy) {
+          const before = sc.scrollTop;
+          sc.scrollTop += dy;
+          if (sc.scrollTop !== before) place(lastY);
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      const onMove = (ev) => {
+        if (ev.cancelable) ev.preventDefault();
+        lastY = ev.clientY;
+        place(lastY);
       };
       const finish = async () => {
-        handle.removeEventListener('pointermove', onMove);
-        handle.removeEventListener('pointerup', finish);
-        handle.removeEventListener('pointercancel', finish);
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(raf);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', finish);
+        document.removeEventListener('pointercancel', finish);
         dragLi.classList.remove('dragging');
+        document.body.classList.remove('b-dragging');
         if (!moved) return;
         const byId = new Map(rows.map((r) => [r.questions.id, r]));
         const arr = [...list.querySelectorAll('.b-q')].map((el) => byId.get(el.dataset.qid)).filter(Boolean);
@@ -175,9 +197,11 @@
         const bad = res.find((x) => x && x.error);
         if (bad) { alert('Gagal mengubah urutan: ' + bad.error.message); renderBuilder(); }
       };
-      handle.addEventListener('pointermove', onMove);
-      handle.addEventListener('pointerup', finish);
-      handle.addEventListener('pointercancel', finish);
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', finish);
+      document.addEventListener('pointercancel', finish);
+      place(lastY);
+      raf = requestAnimationFrame(tick);
     });
   }
 
