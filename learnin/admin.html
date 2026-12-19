@@ -75,7 +75,7 @@
 <dialog id="imp" class="admin-dialog" aria-labelledby="imp-title">
   <div class="builder">
     <div class="b-top"><h2 id="imp-title">Impor soal dari CSV</h2><button type="button" id="imp-close" class="btn btn-ghost">Tutup</button></div>
-    <p class="hint">Di Excel: Simpan sebagai &rarr; <strong>CSV UTF-8</strong>. Baris pertama berisi nama kolom: subtest, topik, subtopik, tingkat_kesulitan, tipe_soal, soal, a, b, c, d, e, jawaban_benar, pembahasan. Pemisah koma atau titik koma sama-sama bisa.</p>
+    <p class="hint">Di Excel: Simpan sebagai &rarr; <strong>CSV UTF-8</strong>. Baris pertama berisi nama kolom: subtest, topik, subtopik, tingkat_kesulitan, tipe_soal, soal, a, b, c, d, e, jawaban_benar, pembahasan. Pemisah koma atau titik koma sama-sama bisa. Tambahkan kolom <strong>kode</strong> (opsional) berisi kode soal agar perubahan pada soal yang sama tetap terdeteksi walau teks soalnya ikut diperbaiki. Soal dengan teks yang sama juga otomatis dicocokkan.</p>
     <p><button type="button" id="imp-template" class="mini">Unduh template CSV</button></p>
     <div class="fld"><label for="imp-file">File CSV</label><input type="file" id="imp-file" accept=".csv,text/csv,text/plain"></div>
     <div class="fld check"><input type="checkbox" id="imp-bank" checked><label for="imp-bank">Tampilkan di Bank soal (matikan untuk soal khusus tryout)</label></div>

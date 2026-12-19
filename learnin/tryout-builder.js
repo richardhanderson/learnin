@@ -98,7 +98,7 @@
     const d = mk('div', 'b-qdetail');
     d.append(mk('p', 'hint', [q.subtest, q.topic, q.subtopic, QTYPE[q.qtype] || 'pilihan ganda',
       'Tingkat ' + q.difficulty + '/10 (' + Scoring.bandLabel(q.difficulty) + ')'].filter(Boolean).join(' · ')));
-    d.append(mathInto(mk('p', 'b-qtext'), q.question || '(soal kosong)'));
+    d.append(mathInto(mk('div', 'b-qtext'), q.question || '(soal kosong)'));
     if (q.image_url) d.append(window.MathFmt ? MathFmt.imagePanel(q.image_url, 'Gambar soal') : mk('p', 'hint', 'Ada gambar.'));
     if (q.qtype === 'isian') {
       d.append(mk('p', '', 'Jawaban benar: ' + ((q.answer_keys || []).join(' atau ') || '-')));

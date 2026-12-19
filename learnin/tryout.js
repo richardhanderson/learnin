@@ -620,7 +620,7 @@
       const qImg = q.image_url && q.image_url.startsWith(IMG_PREFIX) ? imgPanel(q.image_url, 'Gambar soal') : null;
       const qPos = imgPos(q.image_pos);
       if (qImg && qPos === 'atas') qBox.append(qImg);
-      qBox.append(fmtHtml(el('p', 'qtext'), q.question));
+      qBox.append(fmtHtml(el('div', 'qtext'), q.question));
       if (qImg && qPos === 'tengah') qBox.append(qImg);
       const hint = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' }[q.qtype];
       qBox.append(el('p', 'type-hint', hint));
@@ -809,7 +809,7 @@
       const qImg = q.image_url && q.image_url.startsWith(IMG_PREFIX) ? imgPanel(q.image_url, 'Gambar soal') : null;
       const qPos = imgPos(q.image_pos);
       if (qImg && qPos === 'atas') qBox.append(qImg);
-      qBox.append(fmtHtml(el('p', 'qtext'), q.question));
+      qBox.append(fmtHtml(el('div', 'qtext'), q.question));
       if (qImg && qPos === 'tengah') qBox.append(qImg);
       const box = el('div', 'choices');
       if (q.qtype === 'isian') {

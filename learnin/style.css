@@ -108,3 +108,17 @@ svg{width:22px;height:22px;flex:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .topnav .lock{width:14px;height:14px;margin-left:.35rem;vertical-align:-2px;color:var(--yellow-d)}
+
+/* ===== Format soal: HTML dasar, pecahan, pangkat, akar, tabel ===== */
+.mf-frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.12;margin:0 .18em;font-size:.95em;font-weight:600}
+.mf-frac .mf-num{border-bottom:1.5px solid currentColor;padding:0 .3em}
+.mf-frac .mf-den{padding:0 .3em}
+.mf-sqrt .mf-rad{border-top:1.5px solid currentColor;padding:0 .15em}
+sup,sub{font-size:.72em}
+.mf-table{border-collapse:collapse;margin:.5rem 0;font-size:.9em;font-weight:600;max-width:100%}
+.mf-table th,.mf-table td{border:1px solid var(--line);padding:.35rem .65rem;text-align:left;vertical-align:top}
+.mf-table th{background:#EEF3FF;font-weight:800}
+.mf-preview{margin-top:.4rem;padding:.6rem .8rem;border:1px dashed var(--line);border-radius:12px;background:var(--bg);font-size:.9rem;overflow-x:auto;white-space:normal;font-weight:600;overflow-wrap:anywhere}
+.mf-preview p{margin:.35rem 0}
+.mf-preview p:first-child{margin-top:0}
+.mf-preview p:last-child{margin-bottom:0}

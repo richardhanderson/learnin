@@ -29,7 +29,12 @@
 .feedback .verdict{font-weight:900}
 .feedback .verdict.ok{color:#0B6B3A}.feedback .verdict.no{color:#C0261D}
 .explain{margin-top:.6rem;padding:.8rem 1rem;border-radius:14px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}
-.explain b{display:block;color:var(--navy);margin-bottom:.2rem}
+.explain > b{display:block;color:var(--navy);margin-bottom:.2rem}
+.qtext p,.explain p{margin:.35rem 0}
+.qtext p:first-child,.explain p:first-child{margin-top:0}
+.qtext p:last-child,.explain p:last-child{margin-bottom:0}
+.qtext table,.explain table{margin:.5rem 0}
+.qtext h3,.explain h3{font-size:1.02em;margin:.4rem 0 .2rem}
 .redo{margin-top:.7rem}
 .more{margin-top:1.2rem}
 

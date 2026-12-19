@@ -16,6 +16,7 @@
 
 -- ---------- 1. Kolom baru ----------
 alter table public.questions add column if not exists image_pos text not null default 'tengah';
+alter table public.questions add column if not exists bank boolean not null default true;
 alter table public.tryouts   add column if not exists visibility text not null default 'publik';
 alter table public.tryouts   add column if not exists link_token text;
 

@@ -83,6 +83,7 @@
 
 .imp-det summary{cursor:pointer;font-weight:700;color:var(--navy)}
 .imp-list{padding-left:1.2rem;font-size:.85rem;color:var(--muted);display:grid;gap:.2rem;max-height:220px;overflow-y:auto;margin-top:.4rem}
+.imp-diff{padding-left:1rem;font-size:.8rem;color:var(--muted);display:grid;gap:.15rem;margin:.25rem 0}
 
 /* Kotak centang, aksi massal, notifikasi */
 .row{gap:.8rem}

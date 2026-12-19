@@ -531,6 +531,18 @@
     inp.id = 'f-' + f.k;
     if (f.k === 'qtype') inp.addEventListener('change', () => fillChoices($('f-choices'), inp.value, editing));
     w.append(inp);
+    // Pratinjau langsung agar format tebal, miring, tabel, dan pecahan terlihat sebelum disimpan.
+    if (current === 'soal' && (f.k === 'question' || f.k === 'explanation') && window.MathFmt) {
+      const pv = mk('div', 'mf-preview');
+      pv.setAttribute('aria-label', 'Pratinjau ' + f.l.toLowerCase());
+      const upd = () => {
+        if (inp.value.trim()) MathFmt.set(pv, inp.value);
+        else pv.textContent = 'Pratinjau tampilan muncul di sini.';
+      };
+      inp.addEventListener('input', upd);
+      upd();
+      w.append(pv);
+    }
     return w;
   }
 
@@ -769,21 +781,23 @@
 
   function impReport(html) { $('imp-report').textContent = ''; $('imp-report').append(html); }
 
-  // Peta soal yang sudah ada: kunci = teks soal, isi = daftar baris (id + isi) untuk mendeteksi perubahan.
+  // Peta soal yang sudah ada: kunci = teks soal dan kode soal, isi = daftar baris untuk mendeteksi perubahan.
   async function existingQuestionMap() {
-    const map = new Map();
+    const map = new Map(), codes = new Map();
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from('questions')
-        .select('id, question, difficulty, qtype, options, answer, answer_keys, explanation').range(from, from + 999);
+        .select('id, code, question, subtest, topic, subtopic, difficulty, qtype, options, answer, answer_keys, explanation').range(from, from + 999);
       if (error) throw error;
       data.forEach((r) => {
         const k = CsvImport.dedupKey(r.question);
         if (!map.has(k)) map.set(k, []);
         map.get(k).push(r);
+        const ck = CsvImport.codeKey(r.code);
+        if (ck && !codes.has(ck)) codes.set(ck, r);
       });
       if (data.length < 1000) break;
     }
-    return map;
+    return { map, codes };
   }
 
   async function readImportFile(file) {
@@ -795,24 +809,32 @@
       const built = CsvImport.build(CsvImport.parseCSV(await file.text()));
       if (built.error) { impReport(mk('p', 'auth-msg', built.error)); return; }
       const have = await existingQuestionMap();
-      const usedRows = new Set();
+      const usedRows = new Set(), usedCodes = new Set();
       const seenNew = new Set();
       const dupes = [];
       built.valid.forEach((v) => {
-        const list = have.get(v.key) || [];
         const content = CsvImport.contentKey(v.row);
-        // sudah ada dan isinya persis sama -> lewati
-        if (list.some((r) => CsvImport.contentKey(r) === content)) { dupes.push(v.line); return; }
-        // teks soal sama tetapi ada isi yang berubah (mis. kunci jawaban) -> perbarui soal lama
-        const target = list.find((r) => !usedRows.has(r.id));
+        // Baris dengan kode yang sama di file ini sudah diproses di atas -> lewati.
+        if (v.code && usedCodes.has(v.code)) { dupes.push(v.line); return; }
+        // Cari soal lama: utamakan cocok kode soal, lalu cocok teks soal.
+        const byCode = v.code ? have.codes.get(v.code) : null;
+        const list = have.map.get(v.key) || [];
+        const target = (byCode && !usedRows.has(byCode.id)) ? byCode : list.find((r) => !usedRows.has(r.id));
         if (target) {
-          usedRows.add(target.id);
-          impChanges.push({ v, id: target.id, changes: CsvImport.diffRow(target, v.row) });
+          // sudah ada dan semua isinya persis sama -> lewati
+          if (CsvImport.contentKey(target) === content) {
+            usedRows.add(target.id); if (v.code) usedCodes.add(v.code);
+            dupes.push(v.line); return;
+          }
+          // soal lama dengan kode/teks sama tetapi ada isi berubah -> perbarui & catat rinciannya
+          usedRows.add(target.id); if (v.code) usedCodes.add(v.code);
+          const detail = CsvImport.diffDetail(target, v.row);
+          impChanges.push({ v, id: target.id, changes: detail.map((d) => d.field), detail });
           return;
         }
         // soal baru; baris kembar di dalam file yang sama dilewati
         if (seenNew.has(v.key + content)) { dupes.push(v.line); return; }
-        seenNew.add(v.key + content);
+        seenNew.add(v.key + content); if (v.code) usedCodes.add(v.code);
         impRows.push(v);
       });
       const box = mk('div');
@@ -821,15 +843,20 @@
         const det = mk('details', 'imp-det');
         det.append(mk('summary', '', 'Lihat daftar soal baru yang akan diimpor'));
         const ul = mk('ul', 'imp-list');
-        impRows.forEach((v) => ul.append(mk('li', '', 'Baris ' + v.line + ' (' + v.row.subtest + '): ' + v.row.question.replace(/\s+/g, ' ').slice(0, 70))));
+        impRows.forEach((v) => ul.append(mk('li', '', 'Baris ' + v.line + ' (' + v.row.subtest + '): ' + plain(v.row.question).replace(/\s+/g, ' ').slice(0, 70))));
         det.append(ul);
         box.append(det);
       }
       if (impChanges.length) {
         const det = mk('details', 'imp-det'); det.open = true;
-        det.append(mk('summary', '', 'Lihat soal lama yang akan diperbarui (' + impChanges.length + ')'));
+        det.append(mk('summary', '', 'Lihat soal lama yang akan dikoreksi (' + impChanges.length + ')'));
         const ul = mk('ul', 'imp-list');
-        impChanges.forEach((c) => ul.append(mk('li', '', 'Baris ' + c.v.line + ': ' + c.v.row.question.replace(/\s+/g, ' ').slice(0, 60) + ' → berubah: ' + (c.changes.join(', ') || 'isi soal'))));
+        impChanges.forEach((c) => {
+          const li = mk('li', '', 'Baris ' + c.v.line + ': ' + plain(c.v.row.question).replace(/\s+/g, ' ').slice(0, 60) + ' → berubah: ' + (c.changes.join(', ') || 'isi soal'));
+          const sub = mk('ul', 'imp-diff');
+          c.detail.forEach((d) => sub.append(mk('li', '', d.field + ': "' + CsvImport.brief(d.from) + '" → "' + CsvImport.brief(d.to) + '"')));
+          li.append(sub); ul.append(li);
+        });
         det.append(ul);
         box.append(det);
       }
@@ -870,7 +897,8 @@
       updated += chunk.length;
     }
     // 2) Tambahkan soal baru.
-    const payload = impRows.map((v) => ({ ...v.row, bank, published }));
+    const stamp = Date.now().toString(36).toUpperCase().slice(-5);
+    const payload = impRows.map((v, n) => ({ ...v.row, code: v.row.code || 'Q' + stamp + String(n + 1).padStart(3, '0'), bank, published }));
     for (let i = 0; i < payload.length; i += 100) {
       const batch = payload.slice(i, i + 100);
       impReport(mk('p', 'hint', 'Mengimpor ' + Math.min(i + 100, payload.length) + ' dari ' + payload.length + '…'));

@@ -4,6 +4,7 @@
     'Pengetahuan Kuantitatif', 'Literasi Bahasa Indonesia', 'Literasi Bahasa Inggris', 'Penalaran Matematika'];
   const SUB_ALIAS = { pu: SUBTES[0], ppu: SUBTES[1], pbm: SUBTES[2], pk: SUBTES[3], lbi: SUBTES[4], lbe: SUBTES[5], pm: SUBTES[6] };
   const HEAD = {
+    kode: 'code', kode_soal: 'code', code: 'code',
     subtest: 'subtest', subtes: 'subtest', topik: 'topic', topic: 'topic', subtopik: 'subtopic', subtopic: 'subtopic',
     tingkat_kesulitan: 'difficulty', kesulitan: 'difficulty', difficulty: 'difficulty',
     tipe_soal: 'qtype', tipe: 'qtype', qtype: 'qtype', soal: 'question', question: 'question',
@@ -14,26 +15,50 @@
 
   const squash = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
   const dedupKey = (q) => squash(q);
-  // Isi soal yang bisa berubah walau teks soalnya sama (mis. kunci jawaban diganti).
+  // Kode soal (bila ada) dipakai sebagai kunci utama; teks soal jadi kunci cadangan.
+  const codeKey = (q) => squash(q || '');
+  // Semua isi soal yang ikut dibandingkan agar perubahan bisa terdeteksi.
   const contentKey = (q) => JSON.stringify([
+    squash(q.subtest || ''), squash(q.topic || ''), squash(q.subtopic || ''), squash(q.question || ''),
     Number(q.difficulty) || 5, q.qtype || 'pilihan_ganda',
     (q.options || []).map((o) => squash(o)),
     q.answer === null || q.answer === undefined ? null : Number(q.answer),
     (q.answer_keys || []).map((k) => squash(k)),
     squash(q.explanation || '')
   ]);
-  // Ringkasan bagian yang berubah antara soal lama dan soal baru dari CSV.
-  function diffRow(oldQ, newQ) {
+  // Teks polos singkat untuk pratinjau perubahan (tanpa DOM).
+  function brief(v, max = 90) {
+    const s = String(v === null || v === undefined ? '' : v).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+    return s.length > max ? s.slice(0, max - 1) + '…' : (s || '(kosong)');
+  }
+  const letters = (arr) => (arr || []).map((i) => String.fromCharCode(97 + Number(i))).join(', ');
+  // Rincian tiap bagian yang berubah: [{ field, from, to }].
+  function diffDetail(oldQ, newQ) {
     const out = [];
-    const opt = (o) => (o || []).map((x) => squash(x)).join(' | ');
-    const keys = (k) => (k || []).map((x) => squash(x)).join(', ');
-    if ((Number(oldQ.difficulty) || 5) !== Number(newQ.difficulty)) out.push('tingkat kesulitan');
-    if ((oldQ.qtype || 'pilihan_ganda') !== newQ.qtype) out.push('tipe soal');
-    if (opt(oldQ.options) !== opt(newQ.options)) out.push('pilihan jawaban');
-    if (String(oldQ.answer ?? '') !== String(newQ.answer ?? '')) out.push('kunci jawaban');
-    if (keys(oldQ.answer_keys) !== keys(newQ.answer_keys)) out.push('kunci jawaban');
-    if (squash(oldQ.explanation || '') !== squash(newQ.explanation || '')) out.push('pembahasan');
-    return [...new Set(out)];
+    const add = (field, from, to) => out.push({ field, from, to });
+    if (squash(oldQ.subtest || '') !== squash(newQ.subtest || '')) add('subtes', oldQ.subtest, newQ.subtest);
+    if (squash(oldQ.topic || '') !== squash(newQ.topic || '')) add('topik', oldQ.topic, newQ.topic);
+    if (squash(oldQ.subtopic || '') !== squash(newQ.subtopic || '')) add('subtopik', oldQ.subtopic, newQ.subtopic);
+    if (squash(oldQ.question || '') !== squash(newQ.question || '')) add('teks soal', oldQ.question, newQ.question);
+    if ((Number(oldQ.difficulty) || 5) !== Number(newQ.difficulty)) add('tingkat kesulitan', Number(oldQ.difficulty) || 5, Number(newQ.difficulty));
+    if ((oldQ.qtype || 'pilihan_ganda') !== newQ.qtype) add('tipe soal', oldQ.qtype || 'pilihan_ganda', newQ.qtype);
+    const opt = (o) => (o || []).map((x) => brief(x, 40)).join(' | ');
+    if (opt(oldQ.options) !== opt(newQ.options)) add('pilihan jawaban', opt(oldQ.options), opt(newQ.options));
+    const keyOf = (q) => (q.qtype === 'isian'
+      ? (q.answer_keys || []).map((x) => squash(x)).join(', ')
+      : letters(q.answer_keys));
+    const ans = (q) => (q.qtype === 'isian' ? keyOf(q) : (q.answer === null || q.answer === undefined ? '' : String.fromCharCode(97 + Number(q.answer))));
+    if (qtypeKey(oldQ) !== qtypeKey(newQ) || ans(oldQ) !== ans(newQ) || keyOf(oldQ) !== keyOf(newQ)) {
+      add('kunci jawaban', qtypeKey(oldQ) === qtypeKey(newQ) ? ans(oldQ) : (qtypeKey(oldQ) === 'isian' ? keyOf(oldQ) : ans(oldQ)),
+        qtypeKey(newQ) === 'isian' ? keyOf(newQ) : ans(newQ));
+    }
+    if (squash(oldQ.explanation || '') !== squash(newQ.explanation || '')) add('pembahasan', oldQ.explanation, newQ.explanation);
+    return out;
+  }
+  const qtypeKey = (q) => q.qtype || 'pilihan_ganda';
+  // Ringkasan nama bagian yang berubah antara soal lama dan soal baru dari CSV.
+  function diffRow(oldQ, newQ) {
+    return [...new Set(diffDetail(oldQ, newQ).map((d) => d.field))];
   }
 
   // Mendukung pemisah koma, titik koma (Excel Indonesia), atau tab; sel boleh berisi baris baru bila diapit tanda kutip.
@@ -133,8 +158,9 @@
       }
       if (errs.length) { errors.push({ line, message: errs.join('; ') }); return; }
       valid.push({
-        line, key: dedupKey(question),
+        line, key: dedupKey(question), code: codeKey(get(r, 'code')),
         row: {
+          code: get(r, 'code') || null,
           subtest, topic: get(r, 'topic'), subtopic: get(r, 'subtopic'), difficulty, qtype,
           question, options, answer, answer_keys, explanation: get(r, 'explanation')
         }
@@ -144,16 +170,16 @@
   }
 
   function templateCSV() {
-    const head = 'subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
+    const head = 'kode;subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
     const rows = [
-      'Penalaran Umum;Penalaran Induktif;Korelasi dan Kausalitas;5;pilihan_ganda;Contoh soal pilihan ganda?;Pilihan A;Pilihan B;Pilihan C;Pilihan D;Pilihan E;d;Penjelasan jawabannya.',
-      'Penalaran Umum;Penalaran Deduktif;Silogisme;7;pg_kompleks;Contoh soal dengan lebih dari satu jawaban benar?;Pernyataan 1;Pernyataan 2;Pernyataan 3;Pernyataan 4;Pernyataan 5;a,c;Penjelasan jawabannya.',
-      'Penalaran Matematika;Aljabar;Persamaan Linear;4;isian;Jika 2x + 3 = 11, berapakah x?;;;;;;4;Pindahkan 3 ke ruas kanan lalu bagi 2.'
+      'PU-001;Penalaran Umum;Penalaran Induktif;Korelasi dan Kausalitas;5;pilihan_ganda;Contoh soal pilihan ganda?;Pilihan A;Pilihan B;Pilihan C;Pilihan D;Pilihan E;d;Penjelasan jawabannya.',
+      'PU-002;Penalaran Umum;Penalaran Deduktif;Silogisme;7;pg_kompleks;Contoh soal dengan lebih dari satu jawaban benar?;Pernyataan 1;Pernyataan 2;Pernyataan 3;Pernyataan 4;Pernyataan 5;a,c;Penjelasan jawabannya.',
+      'PM-001;Penalaran Matematika;Aljabar;Persamaan Linear;4;isian;Jika 2x + 3 = 11, berapakah x?;;;;;;4;Pindahkan 3 ke ruas kanan lalu bagi 2.'
     ];
     return '\ufeff' + [head].concat(rows).join('\r\n') + '\r\n';
   }
 
-  const api = { SUBTES, parseCSV, build, templateCSV, dedupKey, contentKey, diffRow };
+  const api = { SUBTES, parseCSV, build, templateCSV, dedupKey, codeKey, contentKey, diffRow, diffDetail, brief };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CsvImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);

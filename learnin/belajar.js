@@ -217,7 +217,7 @@
     });
 
     card.append(meta, diff);
-    const qtext = fmtHtml(el('p', 'qtext'), r.question);
+    const qtext = fmtHtml(el('div', 'qtext'), r.question);
     const imgBox = r.image_url && r.image_url.startsWith(IMG_PREFIX) ? imgPanel(r.image_url, 'Gambar soal') : null;
     const pos = imgPos(r.image_pos);
     if (imgBox && pos === 'atas') card.append(imgBox);
@@ -397,12 +397,35 @@
         note.append(a); box.append(note);
         return;
       }
-      const { data, error } = await sb.storage.from('materi-video').createSignedUrl(m.video_path, 3600);
-      if (error || !data) { box.append(el('p', 'info', 'Video belum bisa diputar. Coba lagi nanti.')); return; }
+      // Video baru ada di Cloudflare R2: link tonton sementara dibuat oleh Edge Function 'video-url'
+      // setelah server memeriksa hak akses siswa. Kunci R2 tidak pernah ada di halaman ini.
+      let url = '';
+      if (m.video_path.includes('/')) {
+        const { data, error } = await sb.functions.invoke('video-url', { body: { action: 'watch', material_id: m.id } });
+        if (data && data.url) url = data.url;
+        else {
+          let msg = (data && data.error) || '';
+          if (!msg && error && error.context) {
+            try { msg = (await error.context.json()).error || ''; } catch (e) { /* pakai pesan bawaan */ }
+          }
+          box.append(el('p', 'info', msg || 'Video belum bisa diputar. Coba muat ulang halaman.'));
+          return;
+        }
+      } else {
+        // video lama yang masih tersimpan di Supabase Storage
+        const { data, error } = await sb.storage.from('materi-video').createSignedUrl(m.video_path, 3600);
+        if (error || !data) { box.append(el('p', 'info', 'Video belum bisa diputar. Coba lagi nanti.')); return; }
+        url = data.signedUrl;
+      }
       const v = document.createElement('video');
       v.controls = true; v.preload = 'metadata'; v.playsInline = true;
       v.setAttribute('controlsList', 'nodownload');
-      v.src = data.signedUrl;
+      v.src = url;
+      // Link sementara berlaku 1 jam. Bila siswa menonton lebih lama, siapkan link baru.
+      v.addEventListener('error', () => {
+        box.textContent = '';
+        box.append(el('p', 'info', 'Video terputus atau akses sudah habis. Buka ulang materi ini untuk melanjutkan.'));
+      });
       box.append(v);
     }
 
