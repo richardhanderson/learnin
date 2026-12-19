@@ -6,6 +6,7 @@
     'Pengetahuan Kuantitatif', 'Literasi Bahasa Indonesia', 'Literasi Bahasa Inggris', 'Penalaran Matematika'];
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const plain = (h) => new DOMParser()
     .parseFromString(String(h || '').replace(/<\/(div|p|li|h3)>|<br\s*\/?>/gi, ' '), 'text/html')
     .body.textContent.replace(/\s+/g, ' ').trim();
@@ -44,13 +45,23 @@
     if (error) throw error;
     return sb.storage.from(IMG_BUCKET).getPublicUrl(path).data.publicUrl;
   }
+  // Ambil pesan error dari balasan Supabase Edge Function
+  async function fnError(error, fallback) {
+    try {
+      const b = await error.context.json();
+      return new Error((b && b.error) || fallback);
+    } catch (e) { return new Error(fallback); }
+  }
+  // Unggah video langsung ke Cloudflare R2 lewat link sementara dari Edge Function 'video-url'
   async function uploadVideo(file) {
     if (!/^video\/(mp4|webm)$/.test(file.type)) throw new Error('format harus MP4 atau WebM');
-    if (file.size > 50 * 1024 * 1024) throw new Error('ukuran maksimal 50 MB');
-    const path = crypto.randomUUID() + (file.type === 'video/webm' ? '.webm' : '.mp4');
-    const { error } = await sb.storage.from(VIDEO_BUCKET).upload(path, file, { contentType: file.type });
-    if (error) throw error;
-    return path;
+    if (file.size > 500 * 1024 * 1024) throw new Error('ukuran maksimal 500 MB');
+    const { data, error } = await sb.functions.invoke('video-url', { body: { action: 'upload', contentType: file.type } });
+    if (error) throw await fnError(error, 'Gagal menyiapkan unggahan video. Coba lagi.');
+    if (!data || !data.uploadUrl) throw new Error((data && data.error) || 'Gagal menyiapkan unggahan video. Coba lagi.');
+    const res = await fetch(data.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+    if (!res.ok) throw new Error('Unggahan ke Cloudflare R2 gagal (kode ' + res.status + '). Coba lagi.');
+    return data.key;
   }
 
   // ===== Definisi tiap jenis konten =====
@@ -421,7 +432,7 @@
         preview.hidden = !isImg || !has;
         if (isImg && has) preview.src = holder.dataset.value;
         status.textContent = has ? (isImg ? 'Gambar terpasang.' : 'Video terpasang.')
-          : (isImg ? 'Belum ada gambar.' : 'Belum ada video (MP4 atau WebM, maksimal 50 MB).');
+          : (isImg ? 'Belum ada gambar.' : 'Belum ada video (MP4 atau WebM, maksimal 500 MB). Video disimpan di Cloudflare R2.');
       };
       file.addEventListener('change', async () => {
         const fl = file.files[0]; file.value = '';
