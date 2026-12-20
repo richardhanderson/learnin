@@ -531,6 +531,37 @@
     inp.id = 'f-' + f.k;
     if (f.k === 'qtype') inp.addEventListener('change', () => fillChoices($('f-choices'), inp.value, editing));
     w.append(inp);
+    // Tombol unggah gambar untuk teks soal & pembahasan: menyisipkan blok :::gambar di posisi kursor.
+    if (current === 'soal' && (f.k === 'question' || f.k === 'explanation')) {
+      const bar = document.createElement('div'); bar.className = 'mini-bar';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'mini'; btn.textContent = 'Sisipkan gambar';
+      btn.title = 'Unggah gambar lalu sisipkan di posisi kursor';
+      const fin = document.createElement('input');
+      fin.type = 'file'; fin.accept = 'image/png,image/jpeg,image/webp,image/gif'; fin.hidden = true;
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => { inp.focus(); fin.click(); });
+      fin.addEventListener('change', async () => {
+        const fl = fin.files[0]; fin.value = '';
+        if (!fl) return;
+        btn.disabled = true; btn.textContent = 'Mengunggah…';
+        try {
+          const url = await uploadImage(fl);
+          const block = '\n:::gambar\nurl: ' + url + '\nketerangan: \n:::\n';
+          const s = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
+          const e2 = inp.selectionEnd == null ? s : inp.selectionEnd;
+          inp.value = inp.value.slice(0, s) + block + inp.value.slice(e2);
+          inp.focus();
+          const pos = s + block.indexOf('keterangan: ') + 'keterangan: '.length;
+          if (inp.setSelectionRange) inp.setSelectionRange(pos, pos);
+          inp.dispatchEvent(new Event('input'));
+        } catch (err) { formError('Gagal mengunggah gambar: ' + (err.message || 'coba lagi')); }
+        btn.disabled = false; btn.textContent = 'Sisipkan gambar';
+      });
+      bar.append(btn, fin);
+      w.append(bar);
+      w.append(mk('small', 'hint', 'Gambar ditaruh di posisi kursor. Untuk bangun geometri tanpa unggah gambar, tulis blok :::bangun kubus ... ::: langsung di teks.'));
+    }
     // Pratinjau langsung agar format tebal, miring, tabel, dan pecahan terlihat sebelum disimpan.
     if (current === 'soal' && (f.k === 'question' || f.k === 'explanation') && window.MathFmt) {
       const pv = mk('div', 'mf-preview');

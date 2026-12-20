@@ -159,3 +159,5 @@ body.b-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ak-detail{margin-top:.7rem}
 .ak-add{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}
 .ak-add select{font:inherit;padding:.55rem .8rem;border:2px solid var(--line);border-radius:12px;background:var(--white)}
+
+.mini-bar{margin:.35rem 0}

@@ -170,7 +170,7 @@
   }
 
   // Template mengikuti kolom file Excel bank soal. Kolom kode opsional tetap diterima saat impor.
-  // Di dalam sel soal/pembahasan boleh ditulis blok grafik :::grafik ... ::: (lihat contoh baris terakhir).
+  // Di dalam sel soal/pembahasan boleh ditulis blok :::grafik ... :::, :::gambar ... :::, dan :::bangun ... ::: (lihat contoh baris terakhir).
   function templateCSV() {
     const head = 'subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -188,7 +188,27 @@
         'Andi: 85\n' +
         'Dewi: 70\n' +
         ':::\n' +
-        'Selisih nilai tertinggi dan terendah adalah ...') + ';10;15;20;25;30;c;' + q('Nilai tertinggi 90 (Budi), nilai terendah 70 (Dewi). Selisih = 90 − 70 = 20. Jawaban: C.')
+        'Selisih nilai tertinggi dan terendah adalah ...') + ';10;15;20;25;30;c;' + q('Nilai tertinggi 90 (Budi), nilai terendah 70 (Dewi). Selisih = 90 − 70 = 20. Jawaban: C.'),
+      'Penalaran Matematika;Geometri;Bangun Ruang;5;pilihan_ganda;' + q(
+        'Perhatikan kubus ABCD.EFGH berikut.\n' +
+        ':::bangun kubus\n' +
+        'judul: Kubus ABCD.EFGH\n' +
+        ':::\n' +
+        'Panjang rusuk kubus 6 cm. Volume kubus tersebut adalah ... cm³.') + ';36;72;108;216;432;d;' + q('Volume kubus = s × s × s = 6 × 6 × 6 = 216 cm³. Jawaban: D.'),
+      'Penalaran Matematika;Geometri;Teorema Pythagoras;5;pilihan_ganda;' + q(
+        'Perhatikan gambar segitiga berikut.\n' +
+        ':::gambar\n' +
+        'url: assets/contoh-gambar.svg\n' +
+        'keterangan: Segitiga ABC\n' +
+        ':::\n' +
+        'Jika panjang AB = 6 cm dan BC = 8 cm, panjang AC adalah ... cm.') + ';10;12;14;16;18;a;' + q(
+        'Gunakan teorema Pythagoras.\n' +
+        ':::bangun segitiga\n' +
+        'judul: Segitiga siku-siku di B\n' +
+        'label: A B C\n' +
+        'siku: B\n' +
+        ':::\n' +
+        'AC² = AB² + BC² = 6² + 8² = 36 + 64 = 100, maka AC = 10 cm. Jawaban: A.')
     ];
     return '\ufeff' + [head].concat(rows).join('\r\n') + '\r\n';
   }

@@ -134,3 +134,9 @@ sup,sub{font-size:.72em}
 .mf-chart-table{font-size:.85rem;margin:.55rem 0 0}
 .mf-chart-bad{font-size:.9rem;border-color:#F5C2C2;background:#FFF5F5;font-weight:600}
 .mf-chart-bad code{font-family:ui-monospace,monospace;background:#F1F4FA;padding:0 .3em;border-radius:4px}
+/* Gambar dan bangun dari format :::gambar / :::bangun */
+.mf-fig{margin:.6rem auto;padding:.5rem;border:1px solid var(--line);border-radius:14px;background:#fff;max-width:100%;text-align:center;width:fit-content;white-space:normal}
+.mf-fig img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:10px}
+.mf-fig figcaption{font-size:.86rem;color:var(--muted);margin-top:.35rem;font-weight:600}
+.mf-fig.mf-bangun{width:auto;max-width:360px}
+.mf-bangun svg{width:100%;height:auto;display:block;margin:0 auto;font-family:'Nunito',system-ui,sans-serif}

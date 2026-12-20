@@ -1,6 +1,7 @@
 // Format soal berbahasa komputer: HTML dasar (tebal, miring, tabel), \frac{a}{b} menjadi pecahan bertumpuk,
 // a/b menjadi pecahan, * atau &* menjadi kali (×), ^ menjadi pangkat, _ menjadi indeks bawah.
 // Blok :::grafik ... ::: diubah menjadi grafik (batang, batang horizontal, garis, area, lingkaran, donat, titik) beserta tabel datanya.
+// Blok :::gambar ... ::: diubah menjadi gambar (dari url) dan blok :::bangun ... ::: menjadi gambar geometri (tanpa unggah gambar).
 (function (root) {
   const esc = (s) => String(s === null || s === undefined ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -344,12 +345,208 @@
       + '</figure>';
   }
 
+  // ===== Format gambar =====
+  //   :::gambar
+  //   url: https://.../gambar.png
+  //   keterangan: Segitiga ABC
+  //   lebar: 70%
+  //   :::
+  const attr = (s) => esc(s).replace(/"/g, '&quot;');
+  function safeUrl(raw) {
+    const u = String(raw || '').trim();
+    if (!u || /[\s"'<>]/.test(u)) return '';
+    if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);/i.test(u)) return u;
+    if (/^https?:\/\//i.test(u)) return u;
+    if (/^(?:\/{1,2}|\.{1,2}\/)?[A-Za-z0-9_\-]+(?:\/[A-Za-z0-9_.\-]+)*\.(?:png|jpe?g|gif|webp|svg)(?:[?#].*)?$/i.test(u)) return u;
+    return '';
+  }
+  function parseFigure(typeRaw, body) {
+    let url = '', caption = '', width = '';
+    const takeUrl = (v) => { const s = safeUrl(v); if (s) { url = s; return true; } return false; };
+    takeUrl(typeRaw);
+    String(body || '').split(/\r?\n/).forEach((line) => {
+      const t = line.trim();
+      if (!t) return;
+      const h = t.match(/^(url|gambar|src|sumber|keterangan|ket|caption|judul|lebar|width|ukuran)\s*[:=]\s*(.*)$/i);
+      if (h) {
+        const k = h[1].toLowerCase(), v = h[2].trim();
+        if (k === 'url' || k === 'gambar' || k === 'src' || k === 'sumber') takeUrl(v);
+        else if (k === 'keterangan' || k === 'ket' || k === 'caption' || k === 'judul') caption = v;
+        else if (k === 'lebar' || k === 'width' || k === 'ukuran') {
+          const m = v.match(/^(\d{1,3}(?:[.,]\d+)?)\s*(%|px)?$/i);
+          if (m) {
+            const n = Number(m[1].replace(',', '.'));
+            width = m[2] && /px/i.test(m[2]) ? Math.max(80, Math.min(800, Math.round(n))) + 'px' : Math.max(10, Math.min(100, Math.round(n))) + '%';
+          }
+        }
+        return;
+      }
+      if (!url) takeUrl(t);
+    });
+    return { url, caption, width };
+  }
+  function figureHtml(typeRaw, body) {
+    const f = parseFigure(typeRaw, body);
+    if (!f.url) {
+      return '<div class="mf-chart mf-chart-bad"><b>Gambar belum bisa dibaca.</b> Tulis <code>:::gambar</code>, lalu <code>url: https://...</code>, lalu <code>:::</code>.</div>';
+    }
+    return '<figure class="mf-fig"' + (f.width ? ' style="width:' + f.width + '"' : '') + '>'
+      + '<img src="' + attr(f.url) + '" alt="' + attr(f.caption || 'Gambar soal') + '" loading="lazy">'
+      + (f.caption ? '<figcaption>' + esc(f.caption) + '</figcaption>' : '')
+      + '</figure>';
+  }
+
+  // ===== Format bangun (gambar geometri tanpa unggah gambar) =====
+  //   :::bangun kubus
+  //   judul: Kubus ABCD.EFGH
+  //   label: A B C D E F G H
+  //   :::
+  const BANGUN = {
+    kubus: 'kubus', balok: 'balok', prisma: 'prisma', limas: 'limas',
+    tabung: 'tabung', silinder: 'tabung', kerucut: 'kerucut', bola: 'bola',
+    segitiga: 'segitiga', persegi: 'persegi', 'persegi panjang': 'persegipanjang', persegipanjang: 'persegipanjang',
+    kotak: 'persegipanjang', 'persegi empat': 'persegipanjang',
+    lingkaran: 'lingkaran', garis: 'garis', 'garis bilangan': 'garis', bilangan: 'garis'
+  };
+  const bLine = (x1, y1, x2, y2, dash) => '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (dash ? '#5B6785' : '#0E1B3D') + '" stroke-width="2.2" stroke-linecap="round"' + (dash ? ' stroke-dasharray="6 5"' : '') + '/>';
+  const bText = (x, y, s, anchor, size, fill) => '<text x="' + n2(x) + '" y="' + n2(y) + '" text-anchor="' + (anchor || 'middle') + '" font-size="' + (size || 13) + '" font-weight="800" fill="' + (fill || '#1558FF') + '">' + esc(s) + '</text>';
+  const bDot = (x, y) => '<circle cx="' + x + '" cy="' + y + '" r="3.2" fill="#0E1B3D"/>';
+  function solidSvg(pts, edges, names, cx, cy) {
+    let out = '';
+    edges.slice().sort((a, b) => (b[2] ? 1 : 0) - (a[2] ? 1 : 0)).forEach((e) => {
+      const a = pts[e[0]], b = pts[e[1]];
+      out += bLine(a[0], a[1], b[0], b[1], e[2]);
+    });
+    pts.forEach((p, i) => {
+      const dx = p[0] - cx, dy = p[1] - cy, len = Math.hypot(dx, dy) || 1;
+      out += bDot(p[0], p[1]) + bText(p[0] + (dx / len) * 17, p[1] + (dy / len) * 17 + 4, names[i] || '');
+    });
+    return out;
+  }
+  function rightAngle(pts, i) {
+    const n = pts.length, p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    const unit = (q) => { const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1; return [dx / len, dy / len]; };
+    const u = unit(a), v = unit(b), s = 12;
+    const p1 = [p[0] + u[0] * s, p[1] + u[1] * s], p2 = [p[0] + v[0] * s, p[1] + v[1] * s], p3 = [p1[0] + v[0] * s, p1[1] + v[1] * s];
+    return '<path d="M' + n2(p1[0]) + ' ' + n2(p1[1]) + ' L' + n2(p3[0]) + ' ' + n2(p3[1]) + ' L' + n2(p2[0]) + ' ' + n2(p2[1]) + '" fill="none" stroke="#0E1B3D" stroke-width="1.6"/>';
+  }
+  function parseBangun(typeRaw, body) {
+    const o = { type: null, title: '', labels: [], min: null, max: null, points: [], siku: '', size: 300 };
+    const setType = (v) => { const t = BANGUN[String(v || '').trim().toLowerCase()]; if (t) o.type = t; return !!t; };
+    setType(typeRaw);
+    String(body || '').split(/\r?\n/).forEach((line) => {
+      const t = line.trim();
+      if (!t) return;
+      const h = t.match(/^(judul|title|label|nama|tipe|type|jenis|min|max|titik|siku|ukuran|lebar|width)\s*[:=]\s*(.*)$/i);
+      if (!h) return;
+      const k = h[1].toLowerCase(), v = h[2].trim();
+      if (k === 'judul' || k === 'title') o.title = v;
+      else if (k === 'label' || k === 'nama') o.labels = v.split(/[\s,;]+/).filter(Boolean);
+      else if (k === 'tipe' || k === 'type' || k === 'jenis') setType(v);
+      else if (k === 'min') { const n = chartNum(v); if (Number.isFinite(n)) o.min = n; }
+      else if (k === 'max') { const n = chartNum(v); if (Number.isFinite(n)) o.max = n; }
+      else if (k === 'siku') o.siku = v.trim();
+      else if (k === 'ukuran' || k === 'lebar' || k === 'width') { const m = v.match(/^(\d{1,3})/); if (m) o.size = Math.max(140, Math.min(480, Number(m[1]))); }
+      else if (k === 'titik') {
+        v.split(/[;,]+/).forEach((part) => {
+          const p = part.trim(); if (!p) return;
+          const m = p.match(/^([A-Za-z0-9'′]+)\s*=\s*(-?\d[\d.,]*)$/);
+          if (m) { const n = chartNum(m[2]); if (Number.isFinite(n)) o.points.push({ label: m[1], value: n }); }
+          else { const n = chartNum(p); if (Number.isFinite(n)) o.points.push({ label: '', value: n }); }
+        });
+      }
+    });
+    return o;
+  }
+  function garisSvg(o) {
+    const vals = o.points.map((p) => p.value);
+    const lo = o.min !== null ? o.min : Math.min(-3, Math.floor(Math.min(0, ...vals)) - 1);
+    const hi = o.max !== null ? o.max : Math.max(3, Math.ceil(Math.max(0, ...vals)) + 1);
+    const W = 300, L = 34, R = 34, H = o.points.length ? 150 : 120, y = 86;
+    const span = (hi - lo) || 1;
+    const x = (v) => L + ((v - lo) / span) * (W - L - R);
+    const step = span > 12 ? Math.ceil(span / 10) : 1;
+    let out = '<line x1="' + (L - 12) + '" y1="' + y + '" x2="' + (W - R + 12) + '" y2="' + y + '" stroke="#0E1B3D" stroke-width="2.2" stroke-linecap="round"/>'
+      + '<polygon points="' + (W - R + 12) + ',' + y + ' ' + (W - R + 3) + ',' + (y - 5) + ' ' + (W - R + 3) + ',' + (y + 5) + '" fill="#0E1B3D"/>';
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+      const vv = Math.round(v * 100) / 100, xx = n2(x(vv));
+      out += '<line x1="' + xx + '" y1="' + (y - 6) + '" x2="' + xx + '" y2="' + (y + 6) + '" stroke="#0E1B3D" stroke-width="2"/>';
+      out += '<text x="' + xx + '" y="' + (y + 22) + '" text-anchor="middle" font-size="11" fill="#5B6785">' + esc(numText(vv)) + '</text>';
+    }
+    o.points.forEach((p) => {
+      const xx = n2(x(Math.min(hi, Math.max(lo, p.value))));
+      out += '<circle cx="' + xx + '" cy="' + y + '" r="5" fill="#1558FF"/>' + bText(xx, y - 16, p.label);
+    });
+    return { svg: out, W, H };
+  }
+  function bangunHtml(typeRaw, body) {
+    const o = parseBangun(typeRaw, body);
+    if (!o.type) {
+      return '<div class="mf-chart mf-chart-bad"><b>Jenis bangun belum dikenali.</b> Contoh: <code>:::bangun kubus</code> ... <code>:::</code>. Pilihan: kubus, balok, prisma, limas, tabung, kerucut, bola, segitiga, persegi, persegi panjang, lingkaran, garis.</div>';
+    }
+    const lab = o.labels;
+    const names = (def) => def.map((d, i) => lab[i] || d);
+    let inner = '', W = 300, H = 230;
+    if (o.type === 'garis') { const g = garisSvg(o); inner = g.svg; W = g.W; H = g.H; }
+    else if (o.type === 'tabung') {
+      inner = '<ellipse cx="150" cy="175" rx="80" ry="22" fill="none" stroke="#5B6785" stroke-width="2.2" stroke-dasharray="6 5"/>'
+        + '<path d="M70 175 A80 22 0 0 0 230 175" fill="none" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<line x1="70" y1="65" x2="70" y2="175" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<line x1="230" y1="65" x2="230" y2="175" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<ellipse cx="150" cy="65" rx="80" ry="22" fill="#EEF3FF" stroke="#0E1B3D" stroke-width="2.2"/>';
+    } else if (o.type === 'kerucut') {
+      inner = '<ellipse cx="150" cy="175" rx="80" ry="20" fill="none" stroke="#5B6785" stroke-width="2.2" stroke-dasharray="6 5"/>'
+        + '<path d="M70 175 A80 20 0 0 0 230 175" fill="none" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<line x1="150" y1="42" x2="70" y2="175" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<line x1="150" y1="42" x2="230" y2="175" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<circle cx="150" cy="42" r="3.4" fill="#0E1B3D"/>';
+    } else if (o.type === 'bola') {
+      inner = '<circle cx="150" cy="118" r="86" fill="#EEF3FF" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<ellipse cx="150" cy="118" rx="86" ry="24" fill="none" stroke="#5B6785" stroke-width="2.2" stroke-dasharray="6 5"/>'
+        + '<path d="M64 118 A86 24 0 0 0 236 118" fill="none" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + bDot(150, 118) + bText(150, 138, lab[0] || 'O');
+    } else if (o.type === 'lingkaran') {
+      inner = '<circle cx="150" cy="118" r="86" fill="#EEF3FF" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + '<line x1="150" y1="118" x2="236" y2="118" stroke="#0E1B3D" stroke-width="2.2"/>'
+        + bDot(150, 118) + bDot(236, 118)
+        + bText(138, 134, lab[0] || 'O') + bText(250, 112, lab[1] || 'A');
+    } else if (o.type === 'kubus' || o.type === 'balok') {
+      const pts = o.type === 'kubus'
+        ? [[68,178],[188,178],[246,142],[126,142],[68,78],[188,78],[246,42],[126,42]]
+        : [[54,176],[196,176],[254,143],[112,143],[54,92],[196,92],[254,59],[112,59]];
+      const edges = [[0,1,0],[1,2,0],[2,6,0],[6,5,0],[5,4,0],[4,0,0],[1,5,0],[4,7,0],[7,6,0],[3,2,1],[3,0,1],[3,7,1]];
+      inner = solidSvg(pts, edges, names(['A','B','C','D','E','F','G','H']), 156, 110);
+    } else if (o.type === 'prisma') {
+      const pts = [[56,186],[190,186],[118,84],[114,160],[248,160],[176,58]];
+      const edges = [[0,1,0],[1,2,0],[2,0,0],[1,4,0],[4,5,0],[5,2,0],[0,3,1],[3,4,1],[3,5,1]];
+      inner = solidSvg(pts, edges, names(['A','B','C','D','E','F']), 150, 140);
+    } else if (o.type === 'limas') {
+      const pts = [[56,186],[176,186],[238,144],[118,144],[146,46]];
+      const edges = [[0,1,0],[1,2,0],[4,0,0],[4,1,0],[4,2,0],[0,3,1],[3,2,1],[4,3,1]];
+      inner = solidSvg(pts, edges, names(['A','B','C','D','T']), 150, 150);
+    } else if (o.type === 'segitiga') {
+      const pts = [[58,186],[242,186],[150,48]];
+      const nm = names(['A','B','C']);
+      inner = solidSvg(pts, [[0,1,0],[1,2,0],[2,0,0]], nm, 150, 140);
+      const idx = nm.indexOf(o.siku);
+      if (idx >= 0) inner += rightAngle(pts, idx);
+    } else if (o.type === 'persegi' || o.type === 'persegipanjang') {
+      const pts = o.type === 'persegi'
+        ? [[85,190],[215,190],[215,60],[85,60]]
+        : [[52,182],[248,182],[248,72],[52,72]];
+      inner = solidSvg(pts, [[0,1,0],[1,2,0],[2,3,0],[3,0,0]], names(['A','B','C','D']), 150, 130);
+    }
+    const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + attr(o.title || ('Bangun ' + o.type)) + '" style="max-width:' + o.size + 'px">' + inner + '</svg>';
+    return '<figure class="mf-fig mf-bangun">' + svg + (o.title ? '<figcaption>' + esc(o.title) + '</figcaption>' : '') + '</figure>';
+  }
+
   function html(text) {
     const charts = [];
     let src = String(text === null || text === undefined ? '' : text).replace(/\r\n?/g, '\n');
-    // Ambil blok grafik lebih dulu agar isinya tidak ikut diproses sebagai teks biasa.
-    src = src.replace(/:::[ \t]*grafik(?:[ \t]+([^\n]*?))?[ \t]*\n([\s\S]*?):::/gi, (m, type, body) => {
-      charts.push(chartHtml(type, body));
+    // Ambil blok grafik, gambar, dan bangun lebih dulu agar isinya tidak ikut diproses sebagai teks biasa.
+    src = src.replace(/:::[ \t]*(grafik|gambar|bangun)(?:[ \t]+([^\n]*?))?[ \t]*\n([\s\S]*?):::/gi, (m, kind, arg, body) => {
+      const k = kind.toLowerCase();
+      charts.push(k === 'grafik' ? chartHtml(arg, body) : k === 'gambar' ? figureHtml(arg, body) : bangunHtml(arg, body));
       return '\u0003' + (charts.length - 1) + '\u0004';
     });
     const out = [];
@@ -387,7 +584,7 @@
     h = h.replace(/^(?:<br>)+/, '').replace(/(?:<br>)+$/, '');
     // Pasang grafik pada tempat penandanya, lalu rapikan baris baru di sekitarnya.
     for (let i = 0; i < charts.length; i++) h = h.split('\u0003' + i + '\u0004').join(charts[i]);
-    h = h.replace(/(?:<br>)+(?=<figure class="mf-chart)/gi, '').replace(/(<\/figure>)(?:<br>)+/gi, '$1');
+    h = h.replace(/(?:<br>)+(?=<figure class="mf-(?:chart|fig))/gi, '').replace(/(<\/figure>)(?:<br>)+/gi, '$1');
     // Bersihkan tabel/paragraf yang tertinggal tanpa penutup agar tidak merusak tampilan
     return h;
   }
