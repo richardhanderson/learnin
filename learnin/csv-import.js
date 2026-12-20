@@ -169,12 +169,26 @@
     return { valid, errors };
   }
 
+  // Template mengikuti kolom file Excel bank soal. Kolom kode opsional tetap diterima saat impor.
+  // Di dalam sel soal/pembahasan boleh ditulis blok grafik :::grafik ... ::: (lihat contoh baris terakhir).
   function templateCSV() {
-    const head = 'kode;subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
+    const head = 'subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
+    const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const rows = [
-      'PU-001;Penalaran Umum;Penalaran Induktif;Korelasi dan Kausalitas;5;pilihan_ganda;Contoh soal pilihan ganda?;Pilihan A;Pilihan B;Pilihan C;Pilihan D;Pilihan E;d;Penjelasan jawabannya.',
-      'PU-002;Penalaran Umum;Penalaran Deduktif;Silogisme;7;pg_kompleks;Contoh soal dengan lebih dari satu jawaban benar?;Pernyataan 1;Pernyataan 2;Pernyataan 3;Pernyataan 4;Pernyataan 5;a,c;Penjelasan jawabannya.',
-      'PM-001;Penalaran Matematika;Aljabar;Persamaan Linear;4;isian;Jika 2x + 3 = 11, berapakah x?;;;;;;4;Pindahkan 3 ke ruas kanan lalu bagi 2.'
+      'Penalaran Umum;Penalaran Induktif;Korelasi dan Kausalitas;5;pilihan_ganda;Contoh soal pilihan ganda?;Pilihan A;Pilihan B;Pilihan C;Pilihan D;Pilihan E;d;Penjelasan jawabannya.',
+      'Penalaran Umum;Penalaran Deduktif;Silogisme;7;pg_kompleks;Contoh soal dengan lebih dari satu jawaban benar?;Pernyataan 1;Pernyataan 2;Pernyataan 3;Pernyataan 4;Pernyataan 5;a,c;Penjelasan jawabannya.',
+      'Penalaran Matematika;Aljabar;Persamaan Linear;4;isian;Jika 2x + 3 = 11, berapakah x?;;;;;;4;Pindahkan 3 ke ruas kanan lalu bagi 2.',
+      'Penalaran Umum;Penalaran Kuantitatif;Interpretasi Data Kuantitatif;5;pilihan_ganda;' + q(
+        'Perhatikan grafik nilai tryout lima siswa berikut.\n' +
+        ':::grafik batang\n' +
+        'judul: Nilai Tryout Lima Siswa\n' +
+        'Rina: 80\n' +
+        'Budi: 90\n' +
+        'Siti: 75\n' +
+        'Andi: 85\n' +
+        'Dewi: 70\n' +
+        ':::\n' +
+        'Selisih nilai tertinggi dan terendah adalah ...') + ';10;15;20;25;30;c;' + q('Nilai tertinggi 90 (Budi), nilai terendah 70 (Dewi). Selisih = 90 − 70 = 20. Jawaban: C.')
     ];
     return '\ufeff' + [head].concat(rows).join('\r\n') + '\r\n';
   }

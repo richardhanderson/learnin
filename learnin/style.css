@@ -122,3 +122,15 @@ sup,sub{font-size:.72em}
 .mf-preview p{margin:.35rem 0}
 .mf-preview p:first-child{margin-top:0}
 .mf-preview p:last-child{margin-bottom:0}
+/* Grafik dari format :::grafik */
+.mf-chart{margin:.6rem 0;padding:.75rem .85rem;border:1px solid var(--line);border-radius:14px;background:#fff;max-width:640px;font-weight:600;white-space:normal}
+.mf-chart-title{font-weight:800;font-size:.95rem;margin-bottom:.4rem}
+.mf-chart-body{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem}
+.mf-chart svg{width:100%;height:auto;max-width:560px;flex:1 1 300px;min-width:0;display:block;font-family:'Nunito',system-ui,sans-serif}
+.mf-chart svg.mf-chart-pie{flex:0 1 220px;max-width:220px}
+.mf-chart-legend{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.3rem;font-size:.86rem;min-width:140px}
+.mf-chart-legend li{display:flex;align-items:center;gap:.35rem}
+.mf-ch-dot{width:.7rem;height:.7rem;border-radius:50%;display:inline-block;flex:none;margin-right:.35rem}
+.mf-chart-table{font-size:.85rem;margin:.55rem 0 0}
+.mf-chart-bad{font-size:.9rem;border-color:#F5C2C2;background:#FFF5F5;font-weight:600}
+.mf-chart-bad code{font-family:ui-monospace,monospace;background:#F1F4FA;padding:0 .3em;border-radius:4px}
