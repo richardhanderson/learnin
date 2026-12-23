@@ -2,7 +2,7 @@
 // otomatis memakai nilai ini. Bagian yang masih kosong tampil dengan latar kuning di halaman.
 window.SITE = {
   operator: 'Learnin.id',      // nama pemilik atau badan usaha, mis. "Budi Santoso" atau "CV Contoh Belajar"
-  email: 'support.learninutbk@gmail.com',         // email layanan pelanggan
+  email: 'learninutbk@gmail.com',         // email layanan pelanggan
   whatsapp: '085526000800',      // opsional, mis. "0812-3456-7890" (biarkan kosong bila tidak ada)
   address: 'JL DR SOEPARNO NO. 123',       // alamat usaha / domisili
   hours: 'Senin sampai Jumat, pukul 09.00 sampai 17.00 WIB',
