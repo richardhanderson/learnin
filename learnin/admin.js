@@ -19,7 +19,9 @@
     const { data } = await sb.from('seasons').select('id, name').order('ends_at');
     SEASON_OPTS = (data || []).map((s) => [s.id, s.name]);
   }
-  const QTYPE = { pilihan_ganda: 'pilihan ganda', pg_kompleks: 'PG kompleks', isian: 'isian singkat' };
+  const QTYPE = { pilihan_ganda: 'pilihan ganda', pg_kompleks: 'PG kompleks', isian: 'isian singkat', benar_salah: 'benar–salah', lemah_kuat: 'memperlemah/memperkuat' };
+  const TF = { benar_salah: ['Benar', 'Salah'], lemah_kuat: ['Memperlemah', 'Memperkuat'] };
+  const isTF = (type) => type === 'benar_salah' || type === 'lemah_kuat';
 
   // ===== Unggah gambar & video =====
   const IMG_BUCKET = 'content-images';
@@ -78,7 +80,7 @@
         { k: 'subtest', l: 'Subtes (pilih atau ketik)', t: 'combo', list: 'subtes-list', req: 1 },
         { k: 'topic', l: 'Topik', t: 'text' },
         { k: 'subtopic', l: 'Subtopik', t: 'text' },
-        { k: 'qtype', l: 'Tipe soal', t: 'select', opts: [['pilihan_ganda', 'Pilihan ganda'], ['pg_kompleks', 'Pilihan ganda kompleks (bisa lebih dari satu jawaban benar)'], ['isian', 'Isian singkat']] },
+        { k: 'qtype', l: 'Tipe soal', t: 'select', opts: [['pilihan_ganda', 'Pilihan ganda'], ['pg_kompleks', 'Pilihan ganda kompleks (bisa lebih dari satu jawaban benar)'], ['isian', 'Isian singkat'], ['benar_salah', 'Benar–salah (tiap pernyataan: Benar atau Salah)'], ['lemah_kuat', 'Memperlemah–memperkuat (tiap pernyataan: Memperlemah atau Memperkuat)']] },
         { k: 'image_url', l: 'Gambar untuk soal (opsional)', t: 'image' },
         { k: 'image_pos', l: 'Letak gambar', t: 'select', opts: [['atas', 'Sebelum teks soal'], ['tengah', 'Di antara soal dan pilihan jawaban'], ['bawah', 'Setelah pilihan jawaban']] },
         { k: 'choices', l: 'Pilihan jawaban', t: 'choices' },
@@ -136,13 +138,16 @@
     },
     produk: {
       table: 'products', noun: 'produk',
-      title: (r) => r.name + ' (' + rupiah(r.price_idr) + ')',
-      meta: (r) => [r.grant_tokens > 0 ? r.grant_tokens + ' token' : '', r.grant_video ? (r.video_until ? 'video sampai ' + fmtDate(r.video_until) : 'video ' + r.video_days + ' hari') : ''].filter(Boolean).join(', ') || 'tanpa isi',
+      title: (r) => r.name + ' (' + rupiah(r.price_idr) + (r.discount_price_idr ? ' → diskon ' + rupiah(r.discount_price_idr) : '') + ')',
+      meta: (r) => [r.grant_tokens > 0 ? r.grant_tokens + ' token' : '', r.grant_video ? (r.video_until ? 'video sampai ' + fmtDate(r.video_until) : 'video ' + r.video_days + ' hari') : '', r.discount_price_idr ? 'diskon' + (r.discount_start ? ' mulai ' + fmtDate(r.discount_start) : '') + (r.discount_end ? ' sampai ' + fmtDate(r.discount_end) : '') : ''].filter(Boolean).join(', ') || 'tanpa isi',
       defaults: { grant_tokens: 0, grant_video: false, sort_order: 0, published: false },
       fields: [
         { k: 'name', l: 'Nama paket', t: 'text', req: 1 },
         { k: 'description', l: 'Deskripsi (tampil di halaman Paket)', t: 'textarea', rows: 3 },
-        { k: 'price_idr', l: 'Harga (Rupiah)', t: 'number', req: 1 },
+        { k: 'price_idr', l: 'Harga normal (Rupiah)', t: 'number', req: 1 },
+        { k: 'discount_price_idr', l: 'Harga diskon (Rupiah; kosongkan bila tidak ada diskon)', t: 'number' },
+        { k: 'discount_start', l: 'Diskon mulai (opsional; kosong = langsung berlaku)', t: 'datetime' },
+        { k: 'discount_end', l: 'Diskon berakhir (opsional; kosong = tanpa batas waktu)', t: 'datetime' },
         { k: 'grant_tokens', l: 'Jumlah token yang didapat', t: 'number' },
         { k: 'season_id', l: 'Musim token', t: 'select', opts: () => SEASON_OPTS, optional: 1, nullable: 1 },
         { k: 'grant_video', l: 'Termasuk akses materi video', t: 'checkbox' },
@@ -365,7 +370,7 @@
     const old = [...fs.querySelectorAll('.choice-text')].map((i) => i.value);
     fs.textContent = '';
     const lg = document.createElement('legend');
-    lg.textContent = type === 'isian' ? 'Jawaban yang benar' : 'Pilihan jawaban';
+    lg.textContent = type === 'isian' ? 'Jawaban yang benar' : isTF(type) ? 'Pernyataan dan kunci jawaban' : 'Pilihan jawaban';
     fs.append(lg);
     const hint = document.createElement('span');
     hint.className = 'hint';
@@ -378,6 +383,27 @@
       inp.setAttribute('aria-label', 'Jawaban yang benar');
       hint.textContent = 'Pisahkan dengan titik koma (;) jika ada beberapa penulisan yang dianggap benar. Huruf besar/kecil dan koma/titik desimal tidak dibedakan.';
       fs.append(inp, hint);
+      return;
+    }
+
+    if (isTF(type)) {
+      const labels = TF[type];
+      const keys = same ? (data.answer_keys || []).map(Number) : [];
+      const texts = old.length ? old : ((data && data.options) || []);
+      LETTERS.forEach((L, i) => {
+        const c = document.createElement('div'); c.className = 'choice tf-row';
+        const tx = document.createElement('input');
+        tx.type = 'text'; tx.className = 'choice-text'; tx.placeholder = 'Pernyataan ' + L;
+        tx.value = texts[i] || ''; tx.setAttribute('aria-label', 'Pernyataan ' + L);
+        const sel = document.createElement('select'); sel.className = 'key-sel';
+        sel.setAttribute('aria-label', 'Kunci pernyataan ' + L);
+        sel.add(new Option('Kunci…', ''));
+        labels.forEach((lb, k) => sel.add(new Option(lb, String(k))));
+        sel.value = texts[i] ? String(keys.includes(i) ? 0 : 1) : '';
+        c.append(tx, sel); fs.append(c);
+      });
+      hint.textContent = 'Tulis pernyataan dari A, minimal dua (baris di bawahnya yang kosong diabaikan). Lalu pilih kunci tiap pernyataan: ' + labels[0] + ' atau ' + labels[1] + '.';
+      fs.append(hint);
       return;
     }
 
@@ -531,37 +557,6 @@
     inp.id = 'f-' + f.k;
     if (f.k === 'qtype') inp.addEventListener('change', () => fillChoices($('f-choices'), inp.value, editing));
     w.append(inp);
-    // Tombol unggah gambar untuk teks soal & pembahasan: menyisipkan blok :::gambar di posisi kursor.
-    if (current === 'soal' && (f.k === 'question' || f.k === 'explanation')) {
-      const bar = document.createElement('div'); bar.className = 'mini-bar';
-      const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'mini'; btn.textContent = 'Sisipkan gambar';
-      btn.title = 'Unggah gambar lalu sisipkan di posisi kursor';
-      const fin = document.createElement('input');
-      fin.type = 'file'; fin.accept = 'image/png,image/jpeg,image/webp,image/gif'; fin.hidden = true;
-      btn.addEventListener('mousedown', (e) => e.preventDefault());
-      btn.addEventListener('click', () => { inp.focus(); fin.click(); });
-      fin.addEventListener('change', async () => {
-        const fl = fin.files[0]; fin.value = '';
-        if (!fl) return;
-        btn.disabled = true; btn.textContent = 'Mengunggah…';
-        try {
-          const url = await uploadImage(fl);
-          const block = '\n:::gambar\nurl: ' + url + '\nketerangan: \n:::\n';
-          const s = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
-          const e2 = inp.selectionEnd == null ? s : inp.selectionEnd;
-          inp.value = inp.value.slice(0, s) + block + inp.value.slice(e2);
-          inp.focus();
-          const pos = s + block.indexOf('keterangan: ') + 'keterangan: '.length;
-          if (inp.setSelectionRange) inp.setSelectionRange(pos, pos);
-          inp.dispatchEvent(new Event('input'));
-        } catch (err) { formError('Gagal mengunggah gambar: ' + (err.message || 'coba lagi')); }
-        btn.disabled = false; btn.textContent = 'Sisipkan gambar';
-      });
-      bar.append(btn, fin);
-      w.append(bar);
-      w.append(mk('small', 'hint', 'Gambar ditaruh di posisi kursor. Untuk bangun geometri tanpa unggah gambar, tulis blok :::bangun kubus ... ::: langsung di teks.'));
-    }
     // Pratinjau langsung agar format tebal, miring, tabel, dan pecahan terlihat sebelum disimpan.
     if (current === 'soal' && (f.k === 'question' || f.k === 'explanation') && window.MathFmt) {
       const pv = mk('div', 'mf-preview');
@@ -620,6 +615,21 @@
           out.options = []; out.answer = null; out.answer_keys = keys;
           continue;
         }
+        if (isTF(type)) {
+          const rows = [...$('fields').querySelectorAll('.tf-row')];
+          const ts = rows.map((r) => r.querySelector('.choice-text').value.trim());
+          const ks = rows.map((r) => r.querySelector('.key-sel').value);
+          let last = -1; ts.forEach((t, i) => { if (t) last = i; });
+          if (last < 1) return { err: 'Isi minimal dua pernyataan.' };
+          for (let i = 0; i <= last; i++) {
+            if (!ts[i]) return { err: 'Pernyataan harus diisi berurutan dari A tanpa ada yang kosong.' };
+            if (ks[i] === '') return { err: 'Pilih kunci (' + TF[type].join(' / ') + ') untuk tiap pernyataan.' };
+          }
+          out.options = ts.slice(0, last + 1);
+          out.answer = null;
+          out.answer_keys = ks.slice(0, last + 1).map((k, i) => (k === '0' ? i : -1)).filter((i) => i >= 0);
+          continue;
+        }
         const opts = [...$('fields').querySelectorAll('.choice-text')].map((i) => i.value.trim());
         if (opts.some((o) => !o)) return { err: 'Kelima pilihan jawaban harus diisi.' };
         const picked = [...$('fields').querySelectorAll('input[name="answer"]:checked')].map((i) => Number(i.value));
@@ -663,6 +673,11 @@
     }
     if (current === 'soal' && !(out.difficulty >= 1 && out.difficulty <= 10)) return { err: 'Tingkat kesulitan harus 1 sampai 10.' };
     if (current === 'produk') {
+      if (out.discount_price_idr != null) {
+        if (!(out.discount_price_idr >= 1)) return { err: 'Harga diskon minimal Rp1.' };
+        if (out.discount_price_idr >= out.price_idr) return { err: 'Harga diskon harus lebih kecil dari harga normal.' };
+        if (out.discount_start && out.discount_end && new Date(out.discount_end) <= new Date(out.discount_start)) return { err: 'Waktu diskon berakhir harus setelah waktu mulai.' };
+      } else { out.discount_start = null; out.discount_end = null; }
       out.grant_tokens = out.grant_tokens || 0;
       out.sort_order = out.sort_order || 0;
       if (out.grant_tokens > 0 && !out.season_id) return { err: 'Pilih musim untuk token yang diberikan.' };

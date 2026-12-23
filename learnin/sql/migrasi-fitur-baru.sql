@@ -437,3 +437,70 @@ grant execute on function public.admin_list_tryout_access(uuid) to authenticated
 grant execute on function public.admin_grant_tryout_access(uuid, uuid, text) to authenticated;
 grant execute on function public.admin_review_tryout_access(uuid, uuid, text) to authenticated;
 grant execute on function public.admin_revoke_tryout_access(uuid, uuid) to authenticated;
+
+-- ---------- 11. Tipe soal baru: benar_salah dan lemah_kuat ----------
+-- Tipe soal ini menampilkan pernyataan-pernyataan; siswa memilih salah satu dari
+-- dua label untuk tiap pernyataan (Benar/Salah atau Memperlemah/Memperkuat).
+--   options     : teks pernyataan (2 sampai 5)
+--   answer_keys : indeks (mulai 0) pernyataan yang berlabel pertama (Benar / Memperlemah)
+--   jawaban siswa: array 0/1 sepanjang options (0 = label pertama, 1 = label kedua)
+-- Aman dijalankan ulang.
+
+-- Longgarkan batasan qtype lama (bila ada) agar dua tipe baru diterima.
+do $$
+declare c record;
+begin
+  for c in
+    select conname from pg_constraint
+     where conrelid = 'public.questions'::regclass and contype = 'c'
+       and pg_get_constraintdef(oid) ilike '%qtype%'
+  loop
+    execute format('alter table public.questions drop constraint %I', c.conname);
+  end loop;
+end $$;
+alter table public.questions drop constraint if exists questions_qtype_check;
+alter table public.questions add constraint questions_qtype_check
+  check (qtype in ('pilihan_ganda', 'pg_kompleks', 'isian', 'benar_salah', 'lemah_kuat'));
+
+-- Penilaian lama disimpan sebagai _grade_base; _grade baru menangani tipe baru lalu meneruskan sisanya.
+do $$
+declare fn text;
+begin
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname = '_grade_base') then
+    select p.oid::regprocedure::text into fn
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = '_grade' limit 1;
+    if fn is not null then execute 'alter function ' || fn || ' rename to _grade_base'; end if;
+  end if;
+end $$;
+
+create or replace function public._grade(p_question uuid, p_answer jsonb) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  qt text; keys jsonb; n int; i int; exp jsonb := '[]'::jsonb;
+begin
+  select coalesce(qtype, 'pilihan_ganda'), coalesce(answer_keys, '[]'::jsonb)
+    into qt, keys from public.questions where id = p_question;
+  if qt in ('benar_salah', 'lemah_kuat') then
+    if p_answer is null or jsonb_typeof(p_answer) <> 'array' then return false; end if;
+    n := jsonb_array_length(p_answer);
+    if n = 0 then return false; end if;
+    for i in 0..n - 1 loop
+      exp := exp || jsonb_build_array(case when keys @> jsonb_build_array(i) then 0 else 1 end);
+    end loop;
+    return p_answer = exp;
+  end if;
+  return public._grade_base(p_question, p_answer);
+end $$;
+
+grant execute on function public._grade(uuid, jsonb) to authenticated;
+
+-- ---------- 12. Diskon produk (harga diskon + waktu berlaku) ----------
+-- discount_price_idr : harga setelah diskon (null = tidak ada diskon)
+-- discount_start     : diskon mulai berlaku (null = langsung berlaku)
+-- discount_end       : diskon berakhir (null = tanpa batas waktu)
+-- Aman dijalankan ulang.
+alter table public.products add column if not exists discount_price_idr integer;
+alter table public.products add column if not exists discount_start timestamptz;
+alter table public.products add column if not exists discount_end timestamptz;

@@ -44,13 +44,13 @@
     if ((oldQ.qtype || 'pilihan_ganda') !== newQ.qtype) add('tipe soal', oldQ.qtype || 'pilihan_ganda', newQ.qtype);
     const opt = (o) => (o || []).map((x) => brief(x, 40)).join(' | ');
     if (opt(oldQ.options) !== opt(newQ.options)) add('pilihan jawaban', opt(oldQ.options), opt(newQ.options));
+    const keyList = (q) => ['pg_kompleks', 'benar_salah', 'lemah_kuat'].includes(qtypeKey(q));
     const keyOf = (q) => (q.qtype === 'isian'
       ? (q.answer_keys || []).map((x) => squash(x)).join(', ')
       : letters(q.answer_keys));
-    const ans = (q) => (q.qtype === 'isian' ? keyOf(q) : (q.answer === null || q.answer === undefined ? '' : String.fromCharCode(97 + Number(q.answer))));
+    const ans = (q) => (q.qtype === 'isian' || keyList(q) ? keyOf(q) : (q.answer === null || q.answer === undefined ? '' : String.fromCharCode(97 + Number(q.answer))));
     if (qtypeKey(oldQ) !== qtypeKey(newQ) || ans(oldQ) !== ans(newQ) || keyOf(oldQ) !== keyOf(newQ)) {
-      add('kunci jawaban', qtypeKey(oldQ) === qtypeKey(newQ) ? ans(oldQ) : (qtypeKey(oldQ) === 'isian' ? keyOf(oldQ) : ans(oldQ)),
-        qtypeKey(newQ) === 'isian' ? keyOf(newQ) : ans(newQ));
+      add('kunci jawaban', ans(oldQ), ans(newQ));
     }
     if (squash(oldQ.explanation || '') !== squash(newQ.explanation || '')) add('pembahasan', oldQ.explanation, newQ.explanation);
     return out;
@@ -95,10 +95,12 @@
     return SUB_ALIAS[k] || SUBTES.find((s) => s.toLowerCase() === k) || null;
   }
   function matchType(raw) {
-    const k = squash(raw).replace(/[\s-]+/g, '_');
+    const k = squash(raw).replace(/[\s\-/]+/g, '_');
     if (!k || ['pilihan_ganda', 'pg', 'pilgan'].includes(k)) return 'pilihan_ganda';
     if (['pg_kompleks', 'pilihan_ganda_kompleks', 'kompleks', 'pgk'].includes(k)) return 'pg_kompleks';
     if (['isian', 'isian_singkat'].includes(k)) return 'isian';
+    if (['benar_salah', 'pernyataan_benar_salah', 'benar_salah_pernyataan', 'bs', 'true_false'].includes(k)) return 'benar_salah';
+    if (['lemah_kuat', 'memperlemah_memperkuat', 'lemah_kuat_pernyataan', 'kuat_lemah'].includes(k)) return 'lemah_kuat';
     return null;
   }
   function matchDifficulty(raw) {
@@ -146,6 +148,18 @@
       if (qtype === 'isian') {
         answer_keys = get(r, 'answer').split(/[;|\n]+/).map((x) => x.trim()).filter(Boolean);
         if (!answer_keys.length) errs.push('jawaban_benar kosong');
+      } else if (qtype === 'benar_salah' || qtype === 'lemah_kuat') {
+        const stmts = ['a', 'b', 'c', 'd', 'e'].map((k) => get(r, k));
+        let last = -1; stmts.forEach((t, i) => { if (t) last = i; });
+        if (last < 1) errs.push('pernyataan a dan b harus terisi (minimal dua pernyataan)');
+        else if (stmts.slice(0, last + 1).some((t) => !t)) errs.push('pernyataan a sampai e harus diisi berurutan tanpa ada yang kosong');
+        options = stmts.slice(0, Math.max(0, last + 1));
+        const raw = squash(get(r, 'answer'));
+        const first = qtype === 'benar_salah' ? 'Benar' : 'Memperlemah';
+        if (!raw) errs.push('jawaban_benar kosong (tulis huruf pernyataan yang ' + first + ', contoh: a,c; atau - jika tidak ada)');
+        else if (raw === '-') answer_keys = [];
+        else if (!/^[a-e]([\s,;|/&]*[a-e])*$/.test(raw)) errs.push('jawaban_benar harus huruf a sampai e ("' + get(r, 'answer') + '")');
+        else answer_keys = [...new Set(raw.match(/[a-e]/g).map((c) => c.charCodeAt(0) - 97))].sort((x, y) => x - y);
       } else if (qtype) {
         options = ['a', 'b', 'c', 'd', 'e'].map((k) => get(r, k));
         if (options.some((o) => !o)) errs.push('pilihan a sampai e harus terisi semua');
@@ -169,46 +183,14 @@
     return { valid, errors };
   }
 
-  // Template mengikuti kolom file Excel bank soal. Kolom kode opsional tetap diterima saat impor.
-  // Di dalam sel soal/pembahasan boleh ditulis blok :::grafik ... :::, :::gambar ... :::, dan :::bangun ... ::: (lihat contoh baris terakhir).
   function templateCSV() {
-    const head = 'subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
-    const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+    const head = 'kode;subtest;topik;subtopik;tingkat_kesulitan;tipe_soal;soal;a;b;c;d;e;jawaban_benar;pembahasan';
     const rows = [
-      'Penalaran Umum;Penalaran Induktif;Korelasi dan Kausalitas;5;pilihan_ganda;Contoh soal pilihan ganda?;Pilihan A;Pilihan B;Pilihan C;Pilihan D;Pilihan E;d;Penjelasan jawabannya.',
-      'Penalaran Umum;Penalaran Deduktif;Silogisme;7;pg_kompleks;Contoh soal dengan lebih dari satu jawaban benar?;Pernyataan 1;Pernyataan 2;Pernyataan 3;Pernyataan 4;Pernyataan 5;a,c;Penjelasan jawabannya.',
-      'Penalaran Matematika;Aljabar;Persamaan Linear;4;isian;Jika 2x + 3 = 11, berapakah x?;;;;;;4;Pindahkan 3 ke ruas kanan lalu bagi 2.',
-      'Penalaran Umum;Penalaran Kuantitatif;Interpretasi Data Kuantitatif;5;pilihan_ganda;' + q(
-        'Perhatikan grafik nilai tryout lima siswa berikut.\n' +
-        ':::grafik batang\n' +
-        'judul: Nilai Tryout Lima Siswa\n' +
-        'Rina: 80\n' +
-        'Budi: 90\n' +
-        'Siti: 75\n' +
-        'Andi: 85\n' +
-        'Dewi: 70\n' +
-        ':::\n' +
-        'Selisih nilai tertinggi dan terendah adalah ...') + ';10;15;20;25;30;c;' + q('Nilai tertinggi 90 (Budi), nilai terendah 70 (Dewi). Selisih = 90 − 70 = 20. Jawaban: C.'),
-      'Penalaran Matematika;Geometri;Bangun Ruang;5;pilihan_ganda;' + q(
-        'Perhatikan kubus ABCD.EFGH berikut.\n' +
-        ':::bangun kubus\n' +
-        'judul: Kubus ABCD.EFGH\n' +
-        ':::\n' +
-        'Panjang rusuk kubus 6 cm. Volume kubus tersebut adalah ... cm³.') + ';36;72;108;216;432;d;' + q('Volume kubus = s × s × s = 6 × 6 × 6 = 216 cm³. Jawaban: D.'),
-      'Penalaran Matematika;Geometri;Teorema Pythagoras;5;pilihan_ganda;' + q(
-        'Perhatikan gambar segitiga berikut.\n' +
-        ':::gambar\n' +
-        'url: assets/contoh-gambar.svg\n' +
-        'keterangan: Segitiga ABC\n' +
-        ':::\n' +
-        'Jika panjang AB = 6 cm dan BC = 8 cm, panjang AC adalah ... cm.') + ';10;12;14;16;18;a;' + q(
-        'Gunakan teorema Pythagoras.\n' +
-        ':::bangun segitiga\n' +
-        'judul: Segitiga siku-siku di B\n' +
-        'label: A B C\n' +
-        'siku: B\n' +
-        ':::\n' +
-        'AC² = AB² + BC² = 6² + 8² = 36 + 64 = 100, maka AC = 10 cm. Jawaban: A.')
+      'PU-001;Penalaran Umum;Penalaran Induktif;Korelasi dan Kausalitas;5;pilihan_ganda;Contoh soal pilihan ganda?;Pilihan A;Pilihan B;Pilihan C;Pilihan D;Pilihan E;d;Penjelasan jawabannya.',
+      'PU-002;Penalaran Umum;Penalaran Deduktif;Silogisme;7;pg_kompleks;Contoh soal dengan lebih dari satu jawaban benar?;Pernyataan 1;Pernyataan 2;Pernyataan 3;Pernyataan 4;Pernyataan 5;a,c;Penjelasan jawabannya.',
+      'PM-001;Penalaran Matematika;Aljabar;Persamaan Linear;4;isian;Jika 2x + 3 = 11, berapakah x?;;;;;;4;Pindahkan 3 ke ruas kanan lalu bagi 2.',
+      'PU-003;Penalaran Umum;Penalaran Analitis;Kesimpulan;5;benar_salah;Perhatikan pernyataan berikut tentang teks di atas.;Semua siswa menyukai matematika.;Sebagian siswa menyukai fisika.;Tidak ada siswa yang menyukai keduanya.;;;a,c;Pembahasan tiap pernyataan.',
+      'PU-004;Penalaran Umum;Penalaran Analitis;Penguatan dan Pelemahan;6;lemah_kuat;Manakah pernyataan yang memperlemah dan memperkuat argumen di atas?;Harga kebutuhan pokok naik sehingga daya beli turun.;Data menunjukkan penjualan ritel meningkat.;Pemerintah memberi bantuan langsung tunai.;;;b;Pembahasan tiap pernyataan.'
     ];
     return '\ufeff' + [head].concat(rows).join('\r\n') + '\r\n';
   }

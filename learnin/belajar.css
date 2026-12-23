@@ -83,6 +83,18 @@
 .fill:focus{outline:0;border-color:var(--blue)}
 .fill.right{border-color:#2DA66A;background:#E3F7EC}
 .fill.wrong{border-color:#D9453B;background:#FDECEA}
+/* Soal benar–salah dan memperlemah–memperkuat */
+.tf-list{display:grid;gap:.5rem}
+.tf-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .9rem;border:2px solid var(--line);border-radius:14px;background:var(--white)}
+.tf-row>span:first-child{flex:1;min-width:180px;overflow-wrap:anywhere}
+.tf-opts{display:flex;gap:.4rem;flex:none}
+.tf-btn{font:inherit;font-weight:800;font-size:.88rem;padding:.35rem .8rem;border:2px solid var(--line);border-radius:999px;background:var(--white);color:var(--ink);cursor:pointer;white-space:nowrap}
+.tf-btn:hover:not(:disabled){border-color:var(--blue);background:#F3F7FF}
+.tf-btn:disabled{cursor:default}
+.tf-btn.picked{border-color:var(--blue);background:#EAF0FF;color:var(--navy)}
+.tf-btn.right{border-color:#2DA66A;background:#E3F7EC;color:#0B6B3A}
+.tf-btn.wrong{border-color:#D9453B;background:#FDECEA;color:#C0261D}
+.tf-btn.missed{border:2px dashed #2DA66A;background:#F2FBF6;color:#0B6B3A}
 .actions-row{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
 .actions-row .btn{padding:.5rem 1.1rem}
 
@@ -118,6 +130,13 @@
 .pcard{display:flex;flex-direction:column;gap:.5rem;background:var(--white);border:1px solid var(--line);border-radius:22px;padding:1.4rem}
 .pcard h2{font-size:1.25rem;font-weight:900;color:var(--navy)}
 .price{font-size:1.8rem;font-weight:900}
+.price-box{display:flex;flex-direction:column;gap:.25rem}
+.price-sale{color:#C0261D}
+.price-meta{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:0}
+.price-old{color:var(--muted);text-decoration:line-through;font-weight:700}
+.price-badge{background:#FFE3E0;color:#C0261D;font-weight:900;font-size:.8rem;padding:.1rem .55rem;border-radius:999px}
+.price-timer{font-size:.82rem;font-weight:800;color:#C0261D;font-variant-numeric:tabular-nums;margin:0}
+.price-note{font-size:.82rem;color:var(--muted);margin:0}
 .pdesc{color:var(--muted)}
 .pitems{padding-left:1.2rem;display:grid;gap:.3rem;margin:.3rem 0 1rem;flex:1}
 .bal{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;max-width:820px;margin-bottom:1rem;padding:.7rem 1rem;background:#EAF0FF;border-radius:16px;font-weight:700;font-size:.92rem}

@@ -5,7 +5,7 @@
   const SUBTES = ['Penalaran Umum', 'Pengetahuan & Pemahaman Umum', 'Pemahaman Bacaan & Menulis',
     'Pengetahuan Kuantitatif', 'Literasi Bahasa Indonesia', 'Literasi Bahasa Inggris', 'Penalaran Matematika'];
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
-  const QTYPE = { pilihan_ganda: 'pilihan ganda', pg_kompleks: 'PG kompleks', isian: 'isian singkat' };
+  const QTYPE = { pilihan_ganda: 'pilihan ganda', pg_kompleks: 'PG kompleks', isian: 'isian singkat', benar_salah: 'benar–salah', lemah_kuat: 'memperlemah/memperkuat' };
   const IMG_PREFIX = (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '') + '/storage/v1/object/public/content-images/';
   const plain = (h) => new DOMParser()
     .parseFromString(String(h || '').replace(/<\/(div|p|li|h3)>|<br\s*\/?>/gi, ' '), 'text/html')
@@ -102,6 +102,16 @@
     if (q.image_url) d.append(window.MathFmt ? MathFmt.imagePanel(q.image_url, 'Gambar soal') : mk('p', 'hint', 'Ada gambar.'));
     if (q.qtype === 'isian') {
       d.append(mk('p', '', 'Jawaban benar: ' + ((q.answer_keys || []).join(' atau ') || '-')));
+    } else if (q.qtype === 'benar_salah' || q.qtype === 'lemah_kuat') {
+      const labels = q.qtype === 'benar_salah' ? ['Benar', 'Salah'] : ['Memperlemah', 'Memperkuat'];
+      const keys = (q.answer_keys || []).map(Number);
+      const ul = mk('ul', 'b-qopts');
+      (q.options || []).forEach((opt, i) => {
+        const li = mk('li');
+        li.append(mk('b', '', LETTERS[i] + '. '), mathInto(mk('span'), opt), mk('b', '', ' — ' + labels[keys.includes(i) ? 0 : 1]));
+        ul.append(li);
+      });
+      d.append(ul);
     } else {
       const ul = mk('ul', 'b-qopts');
       (q.options || []).forEach((opt, i) => {

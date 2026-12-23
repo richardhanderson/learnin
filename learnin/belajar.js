@@ -94,7 +94,9 @@
   const norm = (t) => String(t).trim().toLowerCase().replace(/\s+/g, ' ');
   const asNum = (t) => { const x = norm(t).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(x) ? parseFloat(x) : null; };
   const sameText = (input, keys) => { const n = norm(input), x = asNum(input); return keys.some((k) => norm(k) === n || (x !== null && asNum(k) === x)); };
-  const HINT = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' };
+  const HINT = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.', benar_salah: 'Tentukan Benar atau Salah untuk tiap pernyataan.', lemah_kuat: 'Tentukan apakah tiap pernyataan memperlemah atau memperkuat.' };
+  const TF = { benar_salah: ['Benar', 'Salah'], lemah_kuat: ['Memperlemah', 'Memperkuat'] };
+  const isTF = (type) => type === 'benar_salah' || type === 'lemah_kuat';
   const bandName = (level) => { const n = Number(level) || 5; return n <= 3 ? 'Mudah' : n <= 7 ? 'Sedang' : 'Susah'; };
   const fmtHtml = (el, text) => (window.MathFmt ? MathFmt.set(el, text) : (el.textContent = text || '', el));
   const imgPanel = (url, alt) => (window.MathFmt ? MathFmt.imagePanel(url, alt) : (() => { const i = el('img', 'qimg'); i.src = url; i.alt = alt; return i; })());
@@ -120,6 +122,8 @@
 
     const picked = new Set();
     const btns = [];
+    const tfBtns = [];
+    let picks = [];
     let field = null;
     let checked = false;
     const box = el('div', 'choices');
@@ -139,7 +143,12 @@
     const actions = el('div', 'actions-row');
     actions.append(btnCheck, btnExplain, btnRedo);
 
-    const ready = () => { btnCheck.disabled = checked || (type === 'isian' ? !field.value.trim() : picked.size === 0); };
+    const ready = () => {
+      if (checked) btnCheck.disabled = true;
+      else if (type === 'isian') btnCheck.disabled = !field.value.trim();
+      else if (isTF(type)) btnCheck.disabled = (r.options || []).some((_, i) => picks[i] !== 0 && picks[i] !== 1);
+      else btnCheck.disabled = picked.size === 0;
+    };
 
     if (type === 'isian') {
       field = el('input', 'fill');
@@ -148,6 +157,30 @@
       field.addEventListener('input', ready);
       field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !btnCheck.disabled) check(); });
       box.append(field);
+    } else if (isTF(type)) {
+      const labels = TF[type];
+      const rows = el('div', 'tf-list');
+      (r.options || []).forEach((opt, i) => {
+        const row = el('div', 'tf-row');
+        row.append(fmtHtml(el('span'), opt));
+        const wrap = el('div', 'tf-opts');
+        const bs = [];
+        labels.forEach((lb, k) => {
+          const b = el('button', 'tf-btn', lb);
+          b.type = 'button';
+          b.setAttribute('aria-pressed', 'false');
+          b.addEventListener('click', () => {
+            if (checked) return;
+            picks[i] = k;
+            bs.forEach((x, j) => { x.classList.toggle('picked', j === k); x.setAttribute('aria-pressed', String(j === k)); });
+            ready();
+          });
+          bs.push(b); wrap.append(b);
+        });
+        tfBtns.push(bs);
+        row.append(wrap); rows.append(row);
+      });
+      box.append(rows);
     } else {
       (r.options || []).forEach((opt, i) => {
         const b = el('button', 'choice-btn');
@@ -178,6 +211,19 @@
         correctText = keys.join(' atau ');
         field.disabled = true;
         field.classList.add(ok ? 'right' : 'wrong');
+      } else if (isTF(type)) {
+        const labels = TF[type];
+        const keys = (r.answer_keys || []).map(Number);
+        const wantArr = (r.options || []).map((_, i) => (keys.includes(i) ? 0 : 1));
+        ok = wantArr.every((w, i) => picks[i] === w);
+        correctText = wantArr.map((w, i) => LETTERS[i] + ' ' + labels[w]).join(', ');
+        tfBtns.forEach((bs, i) => bs.forEach((b, k) => {
+          b.disabled = true; b.classList.remove('picked'); b.setAttribute('aria-pressed', 'false');
+          const right = k === wantArr[i], mine = picks[i] === k;
+          if (right && mine) b.classList.add('right');
+          else if (right) b.classList.add('missed');
+          else if (mine) b.classList.add('wrong');
+        }));
       } else {
         const want = new Set(type === 'pilihan_ganda' ? [r.answer] : (r.answer_keys || []));
         ok = picked.size === want.size && [...picked].every((i) => want.has(i));
@@ -200,7 +246,9 @@
     function redo() {
       checked = false;
       picked.clear();
+      picks = [];
       btns.forEach((b) => { b.disabled = false; b.className = 'choice-btn'; b.setAttribute('aria-pressed', 'false'); });
+      tfBtns.forEach((bs) => bs.forEach((b) => { b.disabled = false; b.className = 'tf-btn'; b.setAttribute('aria-pressed', 'false'); }));
       if (field) { field.disabled = false; field.value = ''; field.className = 'fill'; }
       feedback.textContent = '';
       explainBox.hidden = true;
@@ -588,6 +636,20 @@
   function initPaket() {
     const rupiah = (n) => 'Rp' + Number(n).toLocaleString('id-ID');
     const date = (iso) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const activeDiscount = (p) => {
+      const d = Number(p.discount_price_idr);
+      if (!(d >= 1) || d >= Number(p.price_idr)) return null;
+      const t = Date.now();
+      if (p.discount_start && t < new Date(p.discount_start).getTime()) return null;
+      if (p.discount_end && t >= new Date(p.discount_end).getTime()) return null;
+      return d;
+    };
+    const countdown = (ms) => {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      const pad = (x) => String(x).padStart(2, '0');
+      return (d > 0 ? d + ' hari ' : '') + pad(h) + ':' + pad(m) + ':' + pad(sec);
+    };
     (async () => {
       const { data, error } = await sb.from('products').select('*, seasons(name, ends_at)')
         .eq('published', true).order('sort_order').order('price_idr');
@@ -596,7 +658,38 @@
       data.forEach((p) => {
         const season = Array.isArray(p.seasons) ? p.seasons[0] : p.seasons;
         const card = el('article', 'pcard');
-        card.append(el('h2', '', p.name), el('p', 'price', rupiah(p.price_idr)));
+        const priceBox = el('div', 'price-box');
+        let timerId = null;
+        const paintPrice = () => {
+          priceBox.textContent = '';
+          if (timerId) { clearInterval(timerId); timerId = null; }
+          const d = activeDiscount(p);
+          if (!d) {
+            priceBox.append(el('p', 'price', rupiah(p.price_idr)));
+            if (Number(p.discount_price_idr) > 0 && p.discount_start && Date.now() < new Date(p.discount_start).getTime()) {
+              priceBox.append(el('p', 'price-note', 'Diskon ' + rupiah(p.discount_price_idr) + ' mulai ' + date(p.discount_start)));
+            }
+            return;
+          }
+          const pct = Math.round((1 - d / Number(p.price_idr)) * 100);
+          priceBox.append(el('p', 'price price-sale', rupiah(d)));
+          const meta = el('p', 'price-meta');
+          meta.append(el('span', 'price-old', rupiah(p.price_idr)), el('span', 'price-badge', 'Hemat ' + pct + '%'));
+          priceBox.append(meta);
+          if (p.discount_end) {
+            const tm = el('p', 'price-timer');
+            const upd = () => {
+              const left = new Date(p.discount_end).getTime() - Date.now();
+              if (left <= 0) { paintPrice(); return; }
+              tm.textContent = 'Diskon berakhir dalam ' + countdown(left);
+            };
+            upd();
+            timerId = setInterval(upd, 1000);
+            priceBox.append(tm);
+          }
+        };
+        paintPrice();
+        card.append(el('h2', '', p.name), priceBox);
         if (p.description) card.append(el('p', 'pdesc', p.description));
         const list = el('ul', 'pitems');
         if (p.grant_tokens > 0 && season) list.append(el('li', '', p.grant_tokens + ' token tryout untuk musim ' + season.name + ' (berlaku sampai ' + date(season.ends_at) + ')'));

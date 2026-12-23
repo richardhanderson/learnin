@@ -17,7 +17,13 @@
     jeda: 'Pewaktu subtes pertama langsung berjalan dan tidak bisa dihentikan sampai waktu habis atau kamu mengumpulkannya. Di antara subtes ada waktu istirahat; kamu boleh melanjutkan lebih cepat.',
     fleksibel: 'Pewaktu sebuah subtes berjalan setelah subtes itu dimulai. Kamu bisa menekan "Simpan dan keluar" untuk menjeda waktu dan melanjutkannya kapan saja.'
   };
-  const TYPE_LABEL = { pilihan_ganda: 'Pilihan ganda', pg_kompleks: 'Pilihan ganda kompleks', isian: 'Isian singkat' };
+  const TYPE_LABEL = { pilihan_ganda: 'Pilihan ganda', pg_kompleks: 'Pilihan ganda kompleks', isian: 'Isian singkat', benar_salah: 'Benar–salah', lemah_kuat: 'Memperlemah–memperkuat' };
+  const TF = { benar_salah: ['Benar', 'Salah'], lemah_kuat: ['Memperlemah', 'Memperkuat'] };
+  const isTF = (t) => t === 'benar_salah' || t === 'lemah_kuat';
+  const tfWant = (q) => {
+    const keys = (q.answer_keys || []).map(Number);
+    return (q.options || []).map((_, i) => (keys.includes(i) ? 0 : 1));
+  };
   const fmtHtml = (node, text) => (window.MathFmt ? MathFmt.set(node, text) : (node.textContent = text || '', node));
   const imgPanel = (url, alt) => (window.MathFmt ? MathFmt.imagePanel(url, alt) : (() => { const i = el('img', 'qimg'); i.src = url; i.alt = alt; return i; })());
   const imgPos = (p) => (p === 'atas' || p === 'bawah' ? p : 'tengah');
@@ -622,7 +628,9 @@
       if (qImg && qPos === 'atas') qBox.append(qImg);
       qBox.append(fmtHtml(el('div', 'qtext'), q.question));
       if (qImg && qPos === 'tengah') qBox.append(qImg);
-      const hint = { pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' }[q.qtype];
+      const hint = isTF(q.qtype)
+        ? 'Tentukan ' + TF[q.qtype].join(' atau ') + ' untuk tiap pernyataan.'
+        : ({ pilihan_ganda: 'Pilih satu jawaban.', pg_kompleks: 'Pilih semua jawaban yang benar.', isian: 'Ketik jawabanmu.' }[q.qtype] || 'Pilih satu jawaban.');
       qBox.append(el('p', 'type-hint', hint));
       const box = el('div', 'choices');
       if (q.qtype === 'isian') {
@@ -631,6 +639,32 @@
         f.value = typeof answers.get(q.id) === 'string' ? answers.get(q.id) : '';
         f.addEventListener('input', () => { const v = f.value.trim(); if (v) answers.set(q.id, v); else answers.delete(q.id); touch(q.id); });
         box.append(f);
+      } else if (isTF(q.qtype)) {
+        const labels = TF[q.qtype], n = (q.options || []).length;
+        let arr = Array.isArray(answers.get(q.id)) ? answers.get(q.id).map(Number) : [];
+        if (arr.length !== n) arr = new Array(n).fill(-1);
+        const rows = el('div', 'tf-list');
+        (q.options || []).forEach((opt, i) => {
+          const row = el('div', 'tf-row');
+          row.append(fmtHtml(el('span'), opt));
+          const wrap = el('div', 'tf-opts');
+          const bs = [];
+          labels.forEach((lb, k) => {
+            const b = el('button', 'tf-btn' + (arr[i] === k ? ' picked' : ''), lb);
+            b.type = 'button';
+            b.setAttribute('aria-pressed', String(arr[i] === k));
+            b.addEventListener('click', () => {
+              arr[i] = k;
+              bs.forEach((x, j) => { x.classList.toggle('picked', j === k); x.setAttribute('aria-pressed', String(j === k)); });
+              if (arr.every((v) => v === 0 || v === 1)) answers.set(q.id, arr.slice());
+              else answers.delete(q.id);
+              touch(q.id);
+            });
+            bs.push(b); wrap.append(b);
+          });
+          row.append(wrap); rows.append(row);
+        });
+        box.append(rows);
       } else {
         const cur = new Set(Array.isArray(answers.get(q.id)) ? answers.get(q.id) : []);
         const btns = [];
@@ -783,6 +817,11 @@
     const fmtAns = (q, v) => {
       if (v === null || v === undefined) return 'Tidak dijawab';
       if (q.qtype === 'isian') return String(v);
+      if (isTF(q.qtype)) {
+        const labels = TF[q.qtype];
+        if (!Array.isArray(v)) return 'Tidak dijawab';
+        return (q.options || []).map((_, i) => LETTERS[i] + ' ' + (labels[Number(v[i])] || '-')).join('; ');
+      }
       return (v || []).map((i) => LETTERS[i] + '. ' + (q.options[i] || '')).join('; ') || 'Tidak dijawab';
     };
 
@@ -814,6 +853,25 @@
       const box = el('div', 'choices');
       if (q.qtype === 'isian') {
         box.append(el('p', '', 'Jawabanmu: ' + fmtAns(q, q.yours)), el('p', '', 'Jawaban yang benar: ' + (q.answer_keys || []).join(' atau ')));
+      } else if (isTF(q.qtype)) {
+        const labels = TF[q.qtype], wantArr = tfWant(q);
+        const mine = Array.isArray(q.yours) ? q.yours.map(Number) : [];
+        const rows = el('div', 'tf-list');
+        (q.options || []).forEach((opt, i) => {
+          const row = el('div', 'tf-row');
+          row.append(fmtHtml(el('span'), opt));
+          const wrap = el('div', 'tf-opts');
+          labels.forEach((lb, k) => {
+            const b = el('button', 'tf-btn', lb);
+            b.type = 'button'; b.disabled = true;
+            if (k === wantArr[i] && mine[i] === k) b.classList.add('right');
+            else if (k === wantArr[i]) b.classList.add('missed');
+            else if (mine[i] === k) b.classList.add('wrong');
+            wrap.append(b);
+          });
+          row.append(wrap); rows.append(row);
+        });
+        box.append(rows);
       } else {
         const mine = new Set(Array.isArray(q.yours) ? q.yours : []);
         const want = new Set(q.qtype === 'pilihan_ganda' ? [q.answer] : (q.answer_keys || []));
