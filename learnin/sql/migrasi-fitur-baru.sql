@@ -504,3 +504,20 @@ grant execute on function public._grade(uuid, jsonb) to authenticated;
 alter table public.products add column if not exists discount_price_idr integer;
 alter table public.products add column if not exists discount_start timestamptz;
 alter table public.products add column if not exists discount_end timestamptz;
+
+-- ---------- 13. Tamu boleh melihat daftar dan detail tryout ----------
+-- Tamu (belum masuk) hanya bisa membaca tryout terbit berstatus publik beserta subtesnya.
+-- Mendaftar dan mengerjakan tetap butuh akun. Aman dijalankan ulang.
+drop policy if exists "tryout_publik_baca" on public.tryouts;
+create policy "tryout_publik_baca" on public.tryouts
+  for select to anon, authenticated
+  using (published and coalesce(visibility, 'publik') = 'publik');
+grant select on public.tryouts to anon;
+
+drop policy if exists "tryout_sections_publik_baca" on public.tryout_sections;
+create policy "tryout_sections_publik_baca" on public.tryout_sections
+  for select to anon, authenticated
+  using (exists (select 1 from public.tryouts t
+                 where t.id = tryout_id and t.published
+                   and coalesce(t.visibility, 'publik') = 'publik'));
+grant select on public.tryout_sections to anon;

@@ -73,6 +73,16 @@
     return c;
   }
 
+  function guestBar() {
+    const c = el('div', 'gate-card');
+    c.append(el('h2', '', 'Ingin ikut tryout?'),
+      el('p', '', 'Kamu bisa melihat semua tryout di bawah ini. Untuk mendaftar dan mengerjakan, masuk atau buat akun terlebih dahulu.'));
+    [['Masuk', 'masuk', 'btn btn-solid'], ['Daftar', 'daftar', 'btn btn-outline']].forEach(([t, a, cls]) => {
+      const l = el('a', cls, t); l.href = '#'; l.dataset.auth = a; c.append(l);
+    });
+    return c;
+  }
+
   const windowState = (t) => {
     const now = Date.now();
     if (now < new Date(t.starts_at)) return ['soon', 'Akan datang'];
@@ -170,10 +180,16 @@
   }
 
   async function renderCatalog() {
-    const bar = await balanceBar();
-    if (bar) view.append(bar);
-    await rpc('ensure_tahunan_access').catch(() => {});
-    const [tr, att, regs] = await Promise.all([sb.from('tryouts').select('*').eq('published', true).eq('visibility', 'publik').order('starts_at'), myAttempts(), myRegs()]);
+    let att = new Map(), regs = new Set();
+    if (user) {
+      const bar = await balanceBar();
+      if (bar) view.append(bar);
+      await rpc('ensure_tahunan_access').catch(() => {});
+      [att, regs] = await Promise.all([myAttempts(), myRegs()]);
+    } else {
+      view.append(guestBar());
+    }
+    const tr = await sb.from('tryouts').select('*').eq('published', true).eq('visibility', 'publik').order('starts_at');
     if (tr.error) throw tr.error;
     renderFiltered(tr.data, att, regs, 'Belum ada tryout yang dijadwalkan. Pantau terus ya!');
   }
@@ -196,7 +212,7 @@
   // ---------- Detail ----------
   async function showTryout(id, key) {
     let claimNote = '';
-    if (key) {
+    if (key && user) {
       // Link tryout tersembunyi berfungsi seperti admin yang menambahkan tryout ke akun siswa.
       try {
         await rpc('claim_tryout_link', { p_tryout: id, p_token: key });
@@ -206,8 +222,10 @@
     }
     const { data: t, error } = await sb.from('tryouts').select('*').eq('id', id).maybeSingle();
     if (error || !t) throw new Error('Tryout tidak ditemukan.');
-    const { data: att } = await sb.from('tryout_attempts').select('id').eq('tryout_id', id).maybeSingle();
-    if (att) return showState(t, att.id);
+    if (user) {
+      const { data: att } = await sb.from('tryout_attempts').select('id').eq('tryout_id', id).maybeSingle();
+      if (att) return showState(t, att.id);
+    }
     return showIntro(t, claimNote);
   }
 
@@ -216,9 +234,13 @@
     view.textContent = '';
     view.append(backBtn('← Semua tryout', toList));
     const [cls] = windowState(t);
-    const { data: reg } = await sb.from('tryout_registrations').select('tryout_id').eq('tryout_id', t.id).maybeSingle();
-    const accRes = await sb.from('tryout_access').select('status, source').eq('tryout_id', t.id).maybeSingle();
-    const access = accRes.data && accRes.data.status !== 'ditolak' ? accRes.data : null;
+    let reg = null, access = null;
+    if (user) {
+      const regRes = await sb.from('tryout_registrations').select('tryout_id').eq('tryout_id', t.id).maybeSingle();
+      reg = regRes.data;
+      const accRes = await sb.from('tryout_access').select('status, source').eq('tryout_id', t.id).maybeSingle();
+      access = accRes.data && accRes.data.status !== 'ditolak' ? accRes.data : null;
+    }
 
     const card = el('div', 'tcard intro');
     const info = el('div', 'tinfo');
@@ -247,6 +269,17 @@
     if (secs && secs.length) view.append(list);
 
     if (justRegistered) view.append(el('p', 'ok-note', typeof justRegistered === 'string' ? justRegistered : 'Berhasil terdaftar. Tryout ini sekarang ada di menu Tryout saya.'));
+
+    if (!user) {
+      const gate = el('div', 'gate-card');
+      gate.append(el('h2', '', 'Masuk untuk mendaftar'),
+        el('p', '', 'Kamu bisa melihat detail tryout ini. Untuk mendaftar dan mengerjakan, masuk atau buat akun terlebih dahulu.'));
+      [['Masuk', 'masuk', 'btn btn-solid btn-lg'], ['Daftar', 'daftar', 'btn btn-outline btn-lg']].forEach(([label, act, cls2]) => {
+        const l = el('a', cls2, label); l.href = '#'; l.dataset.auth = act; gate.append(l);
+      });
+      view.append(gate);
+      return;
+    }
 
     let note = '', needPaket = false;
     const btn = el('button', 'btn btn-solid btn-lg');
@@ -912,7 +945,7 @@
     const [id, query] = raw.split('?');
     const key = new URLSearchParams(query || '').get('k') || '';
     document.querySelectorAll('.page-title, .lead').forEach((e) => { e.hidden = !!id; });
-    if (!user) { view.append(gateCard()); return; }
+    if (!user && page !== 'tryout') { view.append(gateCard()); return; }
     try {
       if (id) await showTryout(id, key);
       else if (page === 'tryout-saya') await renderMine();

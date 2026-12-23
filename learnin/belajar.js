@@ -496,7 +496,7 @@
       $('article-body').textContent = '';
       if (m.locked) {
         const p = el('div', 'lock-panel');
-        p.append(el('strong', '', 'Materi ini berbayar'), el('p', '', 'Pembelian materi akan segera dibuka. Sementara itu, kamu bisa mencoba materi dan soal yang gratis.'));
+        p.append(el('strong', '', 'Materi ini berbayar'), el('p', '', 'Materi ini hanya terbuka untuk pengguna yang sudah membeli materi ini atau paket yang mencakupnya. Sementara itu, kamu bisa mencoba materi dan soal yang gratis.'));
         $('article-body').append(p);
       } else {
         $('article-body').innerHTML = safeHtml(m.content);
