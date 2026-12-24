@@ -25,7 +25,7 @@ window.SITE = {
   // Bila clientKey kosong, tombol Beli memakai paymentLinks di atas.
   midtrans: {
     clientKey: 'Mid-client-Qbwi4mcPDTKIYac4',
-    production: false
+    production: true
   }
 };
 (function () {
