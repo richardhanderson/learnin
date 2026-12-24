@@ -695,15 +695,41 @@
         if (p.grant_tokens > 0 && season) list.append(el('li', '', p.grant_tokens + ' token tryout untuk musim ' + season.name + ' (berlaku sampai ' + date(season.ends_at) + ')'));
         if (p.grant_video) list.append(el('li', '', p.video_until ? 'Akses materi video sampai ' + date(p.video_until) : 'Akses materi video selama ' + p.video_days + ' hari'));
         card.append(list);
+        // Link pembayaran Midtrans dari site-config.js (paymentLinks), dicocokkan dengan nama paket.
+        const payLinks = (window.SITE && window.SITE.paymentLinks) || {};
+        const norm = (s) => String(s || '').trim().toLowerCase();
+        const payLink = (prod) => {
+          const keys = activeDiscount(prod) ? [norm(prod.name) + '#diskon', norm(prod.name)] : [norm(prod.name)];
+          for (const k of keys) {
+            for (const name of Object.keys(payLinks)) {
+              const url = payLinks[name];
+              if (norm(name) === k && typeof url === 'string' && url.trim()) return url.trim();
+            }
+          }
+          return '';
+        };
         const buy = el('button', 'btn btn-solid btn-lg', 'Beli');
         buy.type = 'button';
         buy.dataset.locked = 'pembelian paket';     // tamu: muncul ajakan masuk
+        const payNote = el('p', 'price-note pay-note', 'Tab pembayaran Midtrans sudah dibuka. Saat membayar, isi email akun Learnin-mu. Setelah pembayaran terkonfirmasi, admin mengaktifkan akses paket ke akun itu. Simpan bukti pembayaran; bila ada kendala, hubungi halaman Kontak.');
+        payNote.hidden = true;
         buy.addEventListener('click', () => {
           if (!document.body.classList.contains('is-auth')) return;
-          if (window.startCheckout) window.startCheckout(p.id);
-          else alert('Pembayaran online sedang disiapkan dan akan segera dibuka.');
+          if (window.startCheckout) {
+            payNote.hidden = true;
+            window.startCheckout(p.id, (msg) => { payNote.textContent = msg; payNote.hidden = false; });
+            return;
+          }
+          const link = payLink(p);
+          if (link) {
+            const w = window.open(link, '_blank', 'noopener');
+            if (!w) { location.href = link; return; }
+            payNote.hidden = false;
+            return;
+          }
+          alert('Pembayaran untuk paket ini belum dibuka. Hubungi kami lewat halaman Kontak.');
         });
-        card.append(buy);
+        card.append(buy, payNote);
         $('plist').append(card);
       });
     })();

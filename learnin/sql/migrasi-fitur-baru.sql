@@ -521,3 +521,12 @@ create policy "tryout_sections_publik_baca" on public.tryout_sections
                  where t.id = tryout_id and t.published
                    and coalesce(t.visibility, 'publik') = 'publik'));
 grant select on public.tryout_sections to anon;
+
+-- ---------- 14. Izin untuk Edge Function pembayaran Midtrans ----------
+-- Fungsi midtrans-order dan midtrans-webhook memakai kunci service_role di Supabase
+-- (kunci ini hanya ada di server, tidak pernah dikirim ke browser).
+-- Aman dijalankan ulang.
+grant usage on schema public to service_role;
+grant select on public.products to service_role;
+grant select, insert, update on public.orders to service_role;
+grant execute on function public.fulfill_order(uuid) to service_role;
